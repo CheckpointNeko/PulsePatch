@@ -1,12 +1,20 @@
 # PulsePatch
 
-为 Minecraft Java 26.1.2 独立 Fabric 服务器和客户端提供玩法热更新、进服前模组同步和加密下载。当前版本为 **1.1.0**。
+为 Minecraft Java 26.1.2 独立 Fabric 服务器和客户端提供玩法热更新、进服前模组同步和加密下载。
 
-| 组件 | 功能 |
-| --- | --- |
-| 独立服务端 | 在线重载数据包和游戏规则，发布失败时尝试恢复，支持手动回滚一次 |
-| 客户端 | 进服前比对模组，自动下载已授权的缺失项和新版，退出后安装并删除已替换的旧版 |
-| 发布工具 | 生成部署密钥、打包玩法补丁、校验补丁、为可分发模组签名 |
+## 下载 v1.1.0
+
+**[完整发行包 ZIP](https://github.com/CheckpointNeko/PulsePatch/releases/download/v1.1.0/PulsePatch-1.1.0-MC26.1.2.zip)** · [版本说明](https://github.com/CheckpointNeko/PulsePatch/releases/tag/v1.1.0) · [全部版本](https://github.com/CheckpointNeko/PulsePatch/releases) · [SHA-256 校验值](https://github.com/CheckpointNeko/PulsePatch/releases/download/v1.1.0/SHA256SUMS.txt)
+
+初次部署建议下载完整包，内含两端模组、发布工具、中文指南和两套示例补丁。只需要单个组件时可直接下载下表中的 JAR。
+
+| 组件下载 | 放置位置 | 功能 |
+| --- | --- | --- |
+| [客户端 JAR](https://github.com/CheckpointNeko/PulsePatch/releases/download/v1.1.0/pulsepatch-client-1.1.0-mc26.1.2.jar) | 玩家游戏实例的 `mods/` | 进服前核对模组并加密下载，退出后自动安装 |
+| [服务端 JAR](https://github.com/CheckpointNeko/PulsePatch/releases/download/v1.1.0/pulsepatch-server-1.1.0-mc26.1.2.jar) | 独立 Fabric 服务器的 `mods/` | 分发已签名的模组，在线更新数据包和游戏规则，支持回滚 |
+| [发布工具 JAR](https://github.com/CheckpointNeko/PulsePatch/releases/download/v1.1.0/pulsepatch-publisher-1.1.0.jar) | 服主的可信电脑，单独运行 | 生成密钥、打包玩法补丁、签名模组 |
+
+**运行环境**为 Minecraft Java 26.1.2、Java 25、[Fabric Loader](https://fabricmc.net/use/) 0.20.1 和 [Fabric API 0.155.3+26.1.2](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.155.3+26.1.2/fabric-api-0.155.3+26.1.2.jar)。每端只安装对应的一个模组，自动下载还需要服主提供的可信公钥。
 
 玩家点击“加入服务器”后，客户端在 Fabric 登录阶段核对版本。版本一致时继续进服。有更新时，客户端通过当前游戏连接下载文件，在游戏退出后替换并重新校验。安装完成后需要重新启动游戏。
 
