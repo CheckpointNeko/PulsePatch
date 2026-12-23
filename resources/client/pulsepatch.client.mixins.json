@@ -1,0 +1,4 @@
+{
+  "required": true, "minVersion": "0.8", "package": "pulse.mixin",
+  "compatibilityLevel": "JAVA_25", "client": ["LoginAccess"], "injectors": {"defaultRequire": 1}
+}

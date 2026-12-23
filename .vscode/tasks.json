@@ -1,0 +1,24 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "PulsePatch: Build",
+      "type": "process",
+      "command": "java",
+      "args": ["Build.java"],
+      "windows": { "command": "cmd.exe", "args": ["/d","/c","build.cmd"] },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "PulsePatch: Verify",
+      "type": "process",
+      "command": "java",
+      "args": ["-cp", "dist/publisher.jar", "Verify.java"],
+      "windows": { "command": "cmd.exe", "args": ["/d","/c","build.cmd","test"] },
+      "dependsOn": "PulsePatch: Build",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    }
+  ]
+}
