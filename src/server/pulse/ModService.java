@@ -60,7 +60,7 @@ final class ModService {
     String refresh(MinecraftServer server) throws Exception {
         rebuild();
         server.getPlayerList().getPlayers().forEach(this::list);
-        return "清单已刷新，共 "+catalog.items().size()+" 项，可下载 "+offers.size()+" 项";
+        return "清单已刷新，共 "+catalog.items().size()+" 项，进服时可下载 "+login.count()+" 项";
     }
     private void list(ServerPlayer player) {
         if (ServerPlayNetworking.canSend(player,Listing.TYPE)) ServerPlayNetworking.send(player,catalog);
@@ -70,7 +70,7 @@ final class ModService {
         Files.createDirectories(dir.resolve("signatures"));
         Path config = dir.resolve("required-mods.txt");
         if (Files.notExists(config)) Files.writeString(config,"""
-            # * 列出顶层通用模组。也可删掉星号，每行填写一个模组 ID。
+            # * 自动分发 mods 目录内的顶层通用模组。也可删掉星号，每行填写一个模组 ID。
             # 在 ID 前加减号可排除该项，例如 -example
             *
             """, StandardOpenOption.CREATE_NEW);
@@ -102,7 +102,12 @@ final class ModService {
             authenticate(pin,cert);
             privateKey=KeyFactory.getInstance("X25519").generatePrivate(new PKCS8EncodedKeySpec(Bundle.read(keys.resolve("transfer.pk8"),256)));
         }
+        KeyPair online = privateKey!=null && !offlineOnly()
+                ? KeyPairGenerator.getInstance("Ed25519").generateKeyPair() : null;
+        Path mods = FabricLoader.getInstance().getGameDir().resolve("mods").toAbsolutePath().normalize();
         List<Item> items = new ArrayList<>();
+        List<Item> autoItems = new ArrayList<>();
+        Map<String,FileItem> autoFiles = new TreeMap<>();
         Map<String,FileItem> allowed = new TreeMap<>();
         List<String> report = new ArrayList<>(List.of("# id | version | file | distribution"));
         for (String id : ids) {
@@ -112,27 +117,45 @@ final class ModService {
             var origin=mod.getOrigin();
             Path path = origin.getKind()==ModOrigin.Kind.PATH && origin.getPaths().size()==1 ? origin.getPaths().getFirst() : null;
             Path sig=dir.resolve("signatures").resolve(id+".sig");
-            if (Files.exists(sig)) {
+            boolean manual = !Files.notExists(sig,LinkOption.NOFOLLOW_LINKS);
+            Item offered=item;
+            if (manual || online!=null) {
                 try {
                     if (path==null || !Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS) ||
                         !path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar") ||
-                        Files.size(path)>MAX_JAR) throw new IOException("无可分发文件或体积超限");
-                    var signed = new Item(id,version,Math.toIntExact(Files.size(path)),digest(path),Bundle.read(sig,64));
-                    if (!signed.approved(pin)) throw new SignatureException("签名或公钥不匹配");
-                    allowed.put(id,new FileItem(signed,path));
-                    item=signed;
+                        Files.size(path)<1 || Files.size(path)>MAX_JAR) throw new IOException("无可分发文件或体积超限");
+                    if (!manual && (!Files.isDirectory(mods,LinkOption.NOFOLLOW_LINKS) ||
+                            !Files.isSameFile(mods,path.toAbsolutePath().normalize().getParent())))
+                        throw new IOException("仅自动分发 mods 根目录文件");
+                    int size=Math.toIntExact(Files.size(path));
+                    String hash=digest(path);
+                    // An explicit offline signature remains a constraint. Never bypass a stale or bad signature.
+                    if (manual) {
+                        var signed = new Item(id,version,size,hash,Bundle.read(sig,64));
+                        if (!signed.approved(pin)) throw new SignatureException("签名或公钥不匹配");
+                        allowed.put(id,new FileItem(signed,path));
+                        item=signed;
+                    }
+                    if (online!=null) {
+                        Item descriptor=new Item(id,version,size,hash,new byte[64]);
+                        offered=new Item(id,version,size,hash,sign(online.getPrivate(),descriptor.message()));
+                        autoFiles.put(id,new FileItem(offered,path));
+                    }
                 } catch (Exception e) { LOG.warn("PulsePatch list only for {} | {}",id,e.toString()); }
             }
             items.add(item);
-            report.add(id+" | "+version+" | "+(path==null ? "-" : path.getFileName())+" | "+(item.size()>0 ? "signed" : "list only"));
+            autoItems.add(offered);
+            report.add(id+" | "+version+" | "+(path==null ? "-" : path.getFileName())+" | "+
+                (item.size()>0 ? "signed" : offered.size()>0 ? "auto" : "list only"));
         }
         Files.write(dir.resolve("mod-report.txt"),report);
         for (var conn : List.copyOf(active.keySet())) {long token=active.get(conn).token; close(conn); fail(conn.player,token);}
         catalog=new Listing(List.copyOf(items),cert);
         offers=Map.copyOf(allowed);
         exchange=privateKey;
-        login.publish(catalog,offers,exchange);
-        LOG.info("PulsePatch mod list={} signed={}",items.size(),offers.size());
+        login.publish(catalog,offers,exchange,new Listing(List.copyOf(autoItems),cert),Map.copyOf(autoFiles),
+                online==null ? NONE : online.getPublic().getEncoded());
+        LOG.info("PulsePatch mod list={} login={} offlineSigned={}",items.size(),login.count(),offers.size());
     }
 
     private void start(ServerPlayer player,Pull req) {

@@ -65,6 +65,10 @@ public final class AfterExit {
             require(parent.pid()==pid,"Unexpected parent");
             String batch=UUID.fromString(in.readUTF()).toString();
             String fingerprint=in.readUTF();
+            // Private parent pipe only. Never read a verification key supplied by a staged JAR.
+            int length=in.readInt();
+            require(length>0 && length<=96,"Invalid catalog key length");
+            PublicKey signer=catalogKey(in.readNBytes(length));
             int count=in.readInt();
             require(count>=1 && count<=1024,"Bad count");
             List<Change> changes=new ArrayList<>();
@@ -77,13 +81,16 @@ public final class AfterExit {
             System.out.flush();
             if(in.read()!=1) return;
             parent.onExit().join();
-            apply(home,stage,batch,fingerprint,changes);
+            apply(home,stage,batch,fingerprint,changes,signer);
             Files.writeString(stage.resolve("installed.txt"),"Installed "+count+" verified mod(s).",StandardOpenOption.CREATE_NEW);
             System.err.println("Installed "+count+" verified mod(s).");
         } catch(Throwable t) {t.printStackTrace(System.err);System.exit(1);}
     }
 
     static void apply(Path home,Path stage,String batch,String fingerprint,List<Change> changes) throws Exception {
+        apply(home,stage,batch,fingerprint,changes,null);
+    }
+    static void apply(Path home,Path stage,String batch,String fingerprint,List<Change> changes,PublicKey signer) throws Exception {
         Path mods=dir(home.resolve("mods"));
         Path pub=regular(home.resolve("config/pulsepatch/verify.der"));
         PublicKey key=Release.verifier(pub);
@@ -94,7 +101,7 @@ public final class AfterExit {
             var item=change.item();
             require(ids.add(item.id()) && !Set.of("java","fabricloader","minecraft","pulsepatch").contains(item.id()),"Forbidden ID");
             Path file=regular(stage.resolve(change.payload()));
-            require(item.approved(key) && Files.size(file)==item.size() && digest(file).equals(item.hash()),"Unverified payload "+item.id());
+            require(item.approved(signer==null?key:signer) && Files.size(file)==item.size() && digest(file).equals(item.hash()),"Unverified payload "+item.id());
             metadata(file,item.id(),item.version(),true);
             require(Files.notExists(mods.resolve(change.target()),NOFOLLOW_LINKS),"Destination already exists");
             if(!change.oldName().isEmpty()) {

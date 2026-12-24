@@ -28,7 +28,9 @@ public final class InstallChecks {
         var stage=Files.createDirectory(home.resolve("stage"));
         var newer=jar(stage.resolve("incoming"),mode.equals("wrong-id")?"another":"sample","2.0");
         var desc=new Item("sample","2.0",(int)Files.size(newer),digest(newer),new byte[64]);
-        var item=new Item(desc.id(),desc.version(),desc.size(),desc.hash(),sign(keys.getPrivate(),desc.message()));
+        var temp=KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var signer=mode.startsWith("auto")?temp:keys;
+        var item=new Item(desc.id(),desc.version(),desc.size(),desc.hash(),sign(signer.getPrivate(),desc.message()));
         var change=new Change(item,old.getFileName().toString(),"1.0",digest(old));
         Path src=Files.move(newer,stage.resolve(change.payload()));
         if(mode.equals("changed-old")) Files.write(old,new byte[]{1},StandardOpenOption.APPEND);
@@ -36,9 +38,15 @@ public final class InstallChecks {
         if(mode.equals("duplicate")) Files.copy(old,mods.resolve("other-copy.jar"));
         String before=digest(old);
         boolean ok=true;
-        try {apply(home,stage,"test",Release.hex(pk),List.of(change));}
+        if(mode.equals("auto-pin-changed")) Files.write(home.resolve("config/pulsepatch/verify.der"),temp.getPublic().getEncoded());
+        PublicKey authenticated=mode.equals("auto-wrong-key") ? keys.getPublic() : catalogKey(temp.getPublic().getEncoded());
+        try {
+            if(mode.startsWith("auto") && !mode.equals("auto-no-key"))
+                apply(home,stage,"test",Release.hex(pk),List.of(change),authenticated);
+            else apply(home,stage,"test",Release.hex(pk),List.of(change));
+        }
         catch(Exception ex){ok=false;}
-        if(!digest(other).equals(otherHash) || ok!=mode.equals("success")) throw new AssertionError(mode);
+        if(!digest(other).equals(otherHash) || ok!=mode.endsWith("success")) throw new AssertionError(mode);
         if(ok) {
             if(Files.exists(old)||!digest(mods.resolve(change.target())).equals(item.hash()))throw new AssertionError(mode);
             try(var files=Files.list(stage)){if(files.findAny().isPresent()) throw new AssertionError("cleanup");}
@@ -46,6 +54,7 @@ public final class InstallChecks {
         System.out.println("PASS "+mode);
     }
     public static void main(String[] args) throws Exception {
-        for(String mode:List.of("bad-new","changed-old","duplicate","wrong-id","success")) check(mode);
+        for(String mode:List.of("bad-new","changed-old","duplicate","wrong-id","success",
+                "auto-no-key","auto-wrong-key","auto-pin-changed","auto-success")) check(mode);
     }
 }

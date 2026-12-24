@@ -66,6 +66,13 @@ public final class Distribution {
     public static PublicKey decode(byte[] encoded) throws Exception {
         return KeyFactory.getInstance("X25519").generatePublic(new X509EncodedKeySpec(encoded));
     }
+    public static PublicKey catalogKey(byte[] encoded) throws Exception {
+        if (encoded.length==0 || encoded.length>96) throw new InvalidKeyException("Invalid catalog key");
+        return KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(encoded));
+    }
+    public static boolean offlineOnly() {
+        return Boolean.getBoolean("pulsepatch.requireOfflineSignatures");
+    }
     public static byte[] salt() { byte[] salt = new byte[32]; RNG.nextBytes(salt); return salt; }
     public static SecretKey key(PrivateKey mine,PublicKey peer,byte[] salt,Item item) throws Exception {
         return derive(mine,peer,salt,item.message());

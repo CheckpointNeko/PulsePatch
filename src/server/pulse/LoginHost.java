@@ -22,15 +22,18 @@ public final class LoginHost {
         Connection pulsepatch$connection();
         GameProfile pulsepatch$profile();
     }
-    private record Catalog(ModWire.Listing list,Map<String,ModService.FileItem> sources,PrivateKey key) {}
+    private record Catalog(ModWire.Listing list,Map<String,ModService.FileItem> sources,PrivateKey key,
+                           ModWire.Listing automatic,Map<String,ModService.FileItem> autoFiles,byte[] publicKey) {}
     private volatile Catalog current;
     private static final ConcurrentMap<ServerLoginPacketListenerImpl,Session> sessions = new ConcurrentHashMap<>();
     private static final Semaphore slots=new Semaphore(8);
     private static final ExecutorService tasks=Executors.newVirtualThreadPerTaskExecutor();
 
-    void publish(ModWire.Listing listing,Map<String,ModService.FileItem> files,PrivateKey key) {
-        current=new Catalog(listing,files,key);
+    void publish(ModWire.Listing listing,Map<String,ModService.FileItem> files,PrivateKey key,
+                 ModWire.Listing automatic,Map<String,ModService.FileItem> autoFiles,byte[] publicKey) {
+        current=new Catalog(listing,files,key,automatic,autoFiles,publicKey);
     }
+    int count(){return current.publicKey().length==0 ? current.sources().size() : current.autoFiles().size();}
     public static boolean transferring(Object listener) {
         Session s=sessions.get(listener);
         return s!=null && s.sending && s.fresh();
@@ -86,6 +89,7 @@ public final class LoginHost {
         int remaining,index,total;
         InputStream source;
         Transport transport;
+        boolean automatic;
         volatile boolean listed;
         final byte[] salt=Distribution.salt();
         Session(Catalog snapshot,ServerLoginPacketListenerImpl h,LoginPacketSender sender) {
@@ -103,10 +107,12 @@ public final class LoginHost {
                 int first=in.readUnsignedByte();
                 if(first==EXCHANGE && snapshot.key()!=null) {
                     transport=new Transport(snapshot.key(),decode(in.readByteArray(96)),salt,true);
+                    automatic=snapshot.publicKey().length!=0 && in.isReadable() && in.readUnsignedByte()==AUTO_CATALOG;
                     LOG.info("PulsePatch LOGIN | encrypted channel ready");
                 } else if(first!=COMPARE_ONLY) throw new IOException("No exchange");
                 var list=packet(LIST);
-                snapshot.list().write(list);
+                (automatic?snapshot.automatic():snapshot.list()).write(list);
+                if(automatic) list.writeByteArray(snapshot.publicKey());
                 listed=true;
                 sender.sendPacket(CHANNEL,wrap(transport,list));
                 return;
@@ -125,11 +131,12 @@ public final class LoginHost {
             }
             if(action==WANT && remaining==0 && transport!=null) {
                 String id=in.readUtf(64);
-                var file=snapshot.sources().get(id);
+                var file=(automatic?snapshot.autoFiles():snapshot.sources()).get(id);
                 if(file==null || !requested.add(id) || (long)total+file.item().size()>MAX_BATCH)
                     throw new IOException("invalid request");
                 if (!sending && !slots.tryAcquire()) {stop("同步通道繁忙，请稍后再试。");return;}
                 sending=true;
+                if(!digest(file.path()).equals(file.item().hash())) throw new IOException("File changed since catalog refresh");
                 source=Files.newInputStream(file.path(),LinkOption.NOFOLLOW_LINKS);
                 index=0;
                 remaining=file.item().size();

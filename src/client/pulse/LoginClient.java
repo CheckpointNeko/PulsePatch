@@ -73,6 +73,9 @@ final class LoginClient {
         volatile boolean cancelled;
         boolean greeted,listed,committed;
         Transport transport;
+        PublicKey catalogSigner=pin;
+        byte[] serverCertificate=NONE;
+        final boolean allowAuto=!offlineOnly();
         OutputStream out;
         MessageDigest hash;
         int which,received,index;
@@ -97,10 +100,12 @@ final class LoginClient {
                 show("正在与服务器核对模组…");
                 if(pin==null || cert.length==0) return packet(COMPARE_ONLY);
                 var server=authenticate(pin,cert);
+                serverCertificate=cert;
                 var pair=KeyPairGenerator.getInstance("X25519").generateKeyPair();
                 transport=new Transport(pair.getPrivate(),server,salt,false);
                 var answer=packet(EXCHANGE);
                 answer.writeByteArray(pair.getPublic().getEncoded());
+                if(allowAuto) answer.writeByte(AUTO_CATALOG);
                 return answer;
             }
             FriendlyByteBuf plain=unwrap(transport,wire);
@@ -109,7 +114,14 @@ final class LoginClient {
                 if(type==LIST && !listed) {
                     listed=true;
                     var listing=ModWire.Listing.read(plain);
-                    if(transport!=null) authenticate(pin,listing.certificate());
+                    if(transport!=null) require(Arrays.equals(serverCertificate,listing.certificate()),"分发证书变化");
+                    // Only accept the temporary signing key inside the authenticated encrypted response.
+                    if(plain.isReadable()){
+                        require(transport!=null && allowAuto,"未授权的自动分发清单");
+                        catalogSigner=catalogKey(plain.readByteArray(96));
+                        require(!plain.isReadable(),"清单格式异常");
+                        LOG.info("PulsePatch LOGIN | authenticated automatic catalog");
+                    }
                     return wrap(transport,compare(listing));
                 }
                 require(transport!=null && type==DATA && listed && out!=null,"更新协议顺序不符");
@@ -126,8 +138,9 @@ final class LoginClient {
                 if(mod==null)missing++; else different++;
                 String line=id+"  "+(mod==null ? "缺少" : mod.getMetadata().getVersion().getFriendlyString())+" → "+item.version();
                 LOG.info("PulsePatch LOGIN | {}",line);
-                if(transport==null || item.size()==0) {manual.add(line+"（未授权下载）");continue;}
-                require(item.approved(pin),"模组签名无效 "+id);
+                if(transport==null) {manual.add(line+"（未建立可信加密连接）");continue;}
+                if(item.size()==0) {manual.add(line+"（服务器仅提供比对）");continue;}
+                require(item.approved(catalogSigner),"模组签名无效 "+id);
                 require(!Set.of("minecraft","fabricloader","java","pulsepatch").contains(id),"不可自动替换 "+id);
                 String old="",ver="",oldHash="";
                 if(mod!=null){
@@ -158,7 +171,7 @@ final class LoginClient {
             if(!manual.isEmpty()) {
                 LOG.warn("PulsePatch manual items {}",manual);
                 String detail=String.join("\n",manual.subList(0,Math.min(4,manual.size())));
-                String advice=pin==null?"请配置服主公钥 config/pulsepatch/verify.der 后重启。":"请核对模组签名、版本及安装位置。";
+                String advice=pin==null?"请配置服主公钥 config/pulsepatch/verify.der 后重启。":"请查看服务端 mod-report.txt，核对两端版本和安装位置。";
                 disconnect("有 "+manual.size()+" 项需要人工处理，整批未安装。\n"+detail+"\n"+advice);
                 return packet(STOP);
             }
@@ -197,7 +210,7 @@ final class LoginClient {
                 var ack=packet(NEXT);ack.writeInt(index);return ack;
             }
             out.close();out=null;
-            require(HexFormat.of().formatHex(hash.digest()).equals(item.hash()) && item.approved(pin),"收到的模组校验失败 "+item.id());
+            require(HexFormat.of().formatHex(hash.digest()).equals(item.hash()) && item.approved(catalogSigner),"收到的模组校验失败 "+item.id());
             metadata(partial,item.id(),item.version(),true);
             Files.move(partial,stage.resolve(c.payload()));
             partial=null;
@@ -220,6 +233,9 @@ final class LoginClient {
                 pipe.writeLong(ProcessHandle.current().pid());
                 pipe.writeUTF(batch);
                 pipe.writeUTF(Release.hex(pin.getEncoded()));
+                byte[] signer=catalogSigner.getEncoded();
+                pipe.writeInt(signer.length);
+                pipe.write(signer);
                 pipe.writeInt(changes.size());
                 for(var c:changes)c.write(pipe);
                 pipe.flush();

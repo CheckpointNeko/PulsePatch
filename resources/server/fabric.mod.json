@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1, "id": "pulsepatch", "version": "1.1.0",
+  "schemaVersion": 1, "id": "pulsepatch", "version": "1.2.0",
   "name": "PulsePatch Server", "description": "Signed, encrypted in-memory datapack and game rule updates.",
   "environment": "server",
   "entrypoints": { "server": ["pulse.PulseServer"] },

@@ -8,6 +8,8 @@ public final class Handshake {
     public static final Identifier CHANNEL = Identifier.fromNamespaceAndPath("pulsepatch","login_v2");
     public static final int LIST=1, DATA=2, READY=3, WANT=4, NEXT=5, DONE=6, STOP=7;
     public static final int HELLO=8, EXCHANGE=9, PROTECTED=10, COMPARE_ONLY=11;
+    // Optional suffix of EXCHANGE. Legacy servers ignore it. Never accept a key on a plaintext LIST.
+    public static final int AUTO_CATALOG=12;
     public static final int CHUNK=512*1024, MAX_BATCH=512*1024*1024;
     public static FriendlyByteBuf packet(int opcode) {
         var buf=new FriendlyByteBuf(Unpooled.buffer());
