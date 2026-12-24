@@ -1,16 +1,17 @@
 # PulsePatch
 
-PulsePatch 为 Minecraft Java 独立服务器和客户端提供数据包与玩法规则热更新、进服前模组核对和加密下载。发现缺失或更新时，玩家可在退出游戏后自动安装，已验证的旧版会在整批替换成功后删除。
+PulsePatch 让 Minecraft Java 玩家在进服前核对模组，直接从受信服务器加密下载缺失或更新的文件。退出游戏后自动安装，整批校验通过后删除对应旧版。服主也可以在线更新数据包和玩法规则，必要时回滚。
 
-**[按游戏版本和加载器选择下载](compat/DOWNLOADS.md)** · [v1.2.0 发行页](https://github.com/CheckpointNeko/PulsePatch/releases/tag/v1.2.0) · [多版本测试记录与部署指南](compat/README-zh_CN.md)
+## 选择下载
 
-| 使用环境 | 选择 | 安装方式 |
+| 发行版 | 游戏与加载器 | 安装方式 |
 | --- | --- | --- |
-| Fabric 26.1.2，日常使用 | [稳定版 1.2.0 完整包](https://github.com/CheckpointNeko/PulsePatch/releases/download/v1.2.0/PulsePatch-1.2.0-MC26.1.2.zip) | 客户端和服务端分开安装，使用原游戏连接与 Fabric API |
-| Fabric 1.14 至 26.4.1 | [50 个预览构建](compat/DOWNLOADS.md) | 两端安装对应版本的同一个 JAR，需额外 TLS 端口 |
-| NeoForge 1.20.1 至 26.4.1 | [25 个预览构建](compat/DOWNLOADS.md) | 两端安装对应版本的同一个 JAR，需额外 TLS 端口 |
+| [v1.2.0 稳定版](https://github.com/CheckpointNeko/PulsePatch/releases/tag/v1.2.0) | Fabric 26.1.2 | 客户端和服务端分别安装，依赖 Fabric API，下载走原游戏连接 |
+| [v1.3.0-alpha.1 预览版](https://github.com/CheckpointNeko/PulsePatch/releases/tag/v1.3.0-alpha.1) | Fabric 1.14 至 26.4.1，共 50 个构建<br>NeoForge 1.20.1 至 26.4.1，共 25 个构建 | 两端安装相同的单个 JAR，模组同步需要额外的 TLS 端口和邀请文件 |
 
-[下载多版本合集](https://github.com/CheckpointNeko/PulsePatch/releases/download/v1.2.0/PulsePatch-1.3.0-alpha.1-Multi.zip) 后只取所需的一个 JAR。v1.2.0 发行页同时提供稳定版和标为 1.3.0-alpha.1 的预览文件。二者协议和配置不同，请勿混装。预览版已逐一检查构建产物，部分组合完成实机测试，具体覆盖见下载索引。
+**[按 Minecraft 版本和加载器下载单个 JAR](compat/DOWNLOADS.md)** · [预览版合集 ZIP](https://github.com/CheckpointNeko/PulsePatch/releases/download/v1.3.0-alpha.1/PulsePatch-1.3.0-alpha.1-Multi.zip) · [预览版安装说明与实测范围](compat/README-zh_CN.md)
+
+Fabric 26.1.2 日常使用建议选择稳定版。预览版只需选一个与游戏版本和加载器匹配的 JAR，部分组合尚未完成联机测试。两个版本的协议、密钥和补丁格式不同，请勿混装。
 
 ## 26.1.2 Fabric 稳定版 v1.2.0
 
