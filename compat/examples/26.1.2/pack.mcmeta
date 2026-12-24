@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "PulsePatch 26.1.2 rule demonstration",
+    "min_format": 101,
+    "max_format": 101
+  }
+}
