@@ -225,9 +225,11 @@ final class LoginClient {
         void arm() throws Exception {
             Path self=regular(loader.getModContainer("pulsepatch").orElseThrow().getOrigin().getPaths().getFirst()).toAbsolutePath();
             Path gson=regular(Path.of(JsonParser.class.getProtectionDomain().getCodeSource().getLocation().toURI())).toAbsolutePath();
+            Path fabric=regular(Path.of(Version.class.getProtectionDomain().getCodeSource().getLocation().toURI())).toAbsolutePath();
             Path bin=Path.of(System.getProperty("java.home"),"bin");
             String java=bin.resolve(Files.exists(bin.resolve("javaw.exe"))?"javaw.exe":"java").toString();
-            Process helper=new ProcessBuilder(java,"-Xmx128m","-cp",self+File.pathSeparator+gson,"pulse.AfterExit")
+            Process helper=new ProcessBuilder(java,"-Xmx128m","-cp",String.join(File.pathSeparator,
+                    self.toString(),gson.toString(),fabric.toString()),"pulse.AfterExit")
                     .directory(home.toFile()).redirectError(stage.resolve("install.log").toFile()).start();
             try(var pipe=new DataOutputStream(new BufferedOutputStream(helper.getOutputStream()))) {
                 pipe.writeLong(ProcessHandle.current().pid());

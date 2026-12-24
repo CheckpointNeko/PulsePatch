@@ -26,10 +26,11 @@ public final class Probe {
         return path;
     }
     static String run(Path home,boolean success)throws Exception{
+        Path logFile=Files.createTempFile(home,"sync-",".log");
         Process p=new ProcessBuilder(tool("java"),"-cp",System.getProperty("java.class.path"),"pp.Sync","127.0.0.1","25565")
-                .directory(home.toFile()).redirectErrorStream(true).start();
-        if(!p.waitFor(30,TimeUnit.SECONDS)){p.destroyForcibly();throw new IOException("Probe timeout");}
-        String log=new String(readBytes(p.getInputStream(),16384),UTF_8);
+                .directory(home.toFile()).redirectErrorStream(true).redirectOutput(logFile.toFile()).start();
+        if(!p.waitFor(90,TimeUnit.SECONDS)){p.destroyForcibly();throw new IOException("Probe timeout");}
+        String log=new String(Files.readAllBytes(logFile),UTF_8);
         check((p.exitValue()==0)==success,log);return log;
     }
     static void expect(boolean ok,String name)throws Exception{check(ok,"Failed: "+name);log("PASS "+name);}
@@ -38,6 +39,26 @@ public final class Probe {
         Files.write(ROOT.resolve("server.properties"),Collections.singletonList("server-ip=127.0.0.1"),UTF_8,StandardOpenOption.CREATE_NEW);
         Setup.main(new String[]{"init","127.0.0.1","25565",args[0]});
         Path server=Files.createDirectory(ROOT.resolve("mods"));
+        Path fixtures=Files.createDirectory(ROOT.resolve("duplicates"));
+        Path selected=Files.move(jar(fixtures,"same","1.2"),fixtures.resolve("chosen.jar"));
+        Path otherCandidate=jar(fixtures,"same","1.3");
+        jar(fixtures,"unique","1.0");
+        Set<String> blocked=new HashSet<>();
+        Map<String,Mods.FileMod> resolved=Mods.scan(fixtures,id->selected,blocked);
+        expect(blocked.isEmpty()&&resolved.get("same").path.equals(selected)&&Files.exists(otherCandidate),
+                "loader-selected path wins even if older");
+        Map<String,Mods.FileMod> partial=Mods.scan(fixtures,id->null,blocked);
+        expect(blocked.contains("same")&&!partial.containsKey("same")&&partial.containsKey("unique"),
+                "unresolved duplicate isolated");
+        expect(Mods.sameVersion("26.05.18-26.1-fabric","26.5.18-26.1-fabric")&&
+                Mods.sameVersion("26.04.07+26.1-fabric","26.4.7+26.1-fabric")&&
+                !Mods.sameVersion("1.0+build.01","1.0+build.1")&&!Mods.sameVersion("1.0","1.0.0"),
+                "zero padding only in main version");
+        expect(Mods.newer("26.05.19-26.1-fabric","26.05.18-26.1-fabric")&&
+                Mods.newer("26.04.08+26.1-fabric","26.4.7+26.1-fabric")&&
+                !Mods.newer("26.05.17-26.1-fabric","26.05.18-26.1-fabric")&&
+                !Mods.newer("26.05.19-26.1-neoforge","26.05.18-26.1-fabric")&&
+                !Mods.newer("26.05.19+26.2","26.05.18+26.1"),"suffix and downgrade checks");
         Path src=jar(server,"older","2.0"),missing=jar(server,"absent","1.2");
         jar(server,"private_mod","1.0");
         Files.write(CONFIG.resolve("required-mods.txt"),Arrays.asList("*","-private_mod"),UTF_8);
@@ -60,6 +81,16 @@ public final class Probe {
         for(int i=0;i<100&&Files.notExists(fresh2);i++)Thread.sleep(100);
         expect(Files.notExists(old)&&digest(fresh).equals(digest(src))&&digest(fresh2).equals(digest(missing))&&digest(other).equals(otherHash),"install and retire only matching old file");
         expect(run(client,true).contains("Files staged 0"),"second connection matched");
+        Path date=jar(server,"dated","26.05.18-26.1-fabric");
+        Path previous=jar(mods,"dated","26.5.18-26.1-fabric");
+        Host.refresh();
+        expect(run(client,true).contains("Files staged 0"),"padded date already installed");
+        jar(server,"dated","26.05.19-26.1-fabric");Host.refresh();
+        expect(run(client,true).contains("Files staged 1"),"TLS dated upgrade");
+        Path upgraded=mods.resolve("pulse-dated-"+digest(date).substring(0,16)+".jar");
+        for(int i=0;i<100&&Files.notExists(upgraded);i++)Thread.sleep(100);
+        expect(Files.notExists(previous)&&digest(upgraded).equals(digest(date))&&run(client,true).contains("Files staged 0"),
+                "dated upgrade installed and matched");
         jar(server,"older","1.0");Host.refresh();run(client,false);
         expect(Files.exists(fresh)&&Mods.newer("1.10","1.9")&&!Mods.newer("1.8","2.0"),"downgrade refused");
         Host.listener.close();

@@ -2,6 +2,8 @@
 
 PulsePatch 让 Minecraft Java 玩家在进服前核对模组，直接从受信服务器加密下载缺失或更新的文件。退出游戏后自动安装，整批校验通过后删除对应旧版。服主也可以在线更新数据包和玩法规则，必要时回滚。
 
+**同版本修订**　用过早期文件的玩家请重新下载。v1.2.0 只需替换客户端，修复日期版本号含前导零时的误报。v1.3.0-alpha.1 请两端一起换新，支持识别加载器选中的重复 ID 文件，以及后缀保持一致的数字版本升级。可用各自发行页的 SHA-256 清单核对文件。
+
 ## 选择下载
 
 | 发行版 | 游戏与加载器 | 安装方式 |
@@ -48,7 +50,7 @@ java Build.java
 java -cp dist/publisher.jar Verify.java
 ```
 
-首次构建会下载并校验依赖，之后可重用 `build/deps`。已有本地依赖时可用 `java Build.java <缓存目录>`。编译产物为 `dist/pulsepatch-client-26.1.2.jar`、`dist/pulsepatch-server-26.1.2.jar` 和 `dist/publisher.jar`。如要运行安装器的额外 9 项检查，参见 [测试说明](TESTS-zh_CN.md)。
+首次构建会下载并校验依赖，之后可重用 `build/deps`。已有本地依赖时可用 `java Build.java <缓存目录>`。编译产物为 `dist/pulsepatch-client-26.1.2.jar`、`dist/pulsepatch-server-26.1.2.jar` 和 `dist/publisher.jar`。如要运行安装器的额外 20 项检查，参见 [测试说明](TESTS-zh_CN.md)。
 
 在 VS Code 中用 Java 扩展打开项目，选择 JDK 25，先执行一次构建以准备类路径。Windows 可以在本地创建 `jdk.local`，第一行填写 JDK 25 根目录，供批处理脚本使用。该文件不会提交到 Git。
 

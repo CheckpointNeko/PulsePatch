@@ -26,13 +26,8 @@ public final class Install {
             if(Files.isRegularFile(jar,NOFOLLOW_LINKS))return jar;
         }
         // SecureJarHandler may report a virtual union: location. Resolve the loader's actual mod file.
-        String prefix=MC.equals("1.20.1")?"net.minecraftforge":"net.neoforged";
-        Class<?> list=Class.forName(prefix+".fml.ModList");
-        Object instance=list.getMethod("get").invoke(null);
-        Object info=list.getMethod("getModFileById",String.class).invoke(instance,"pulsepatch");
-        Object file=info.getClass().getMethod("getFile").invoke(info);
-        Path path=(Path)file.getClass().getMethod("getFilePath").invoke(file);
-        check(Files.isRegularFile(path,NOFOLLOW_LINKS),"Cannot locate PulsePatch JAR");
+        Path path=Mods.loadedPath("pulsepatch");
+        check(path!=null&&Files.isRegularFile(path,NOFOLLOW_LINKS),"Cannot locate PulsePatch JAR");
         return path.toAbsolutePath();
     }
     static void arm(Path batch,List<Change> changes)throws Exception{

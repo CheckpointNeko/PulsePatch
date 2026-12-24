@@ -13,12 +13,18 @@
 | 登录查询 | 在服务器记录玩家加入前核对 3 项，1 项一致，缺失 journey_test 1.1.0，daily_test 从 1.0.0 更新为 2.0.0 |
 | 自动加密下载 | 两个授权测试 JAR 分别为 38,651 和 1,401,068 字节。客户端收到并验证加密清单和分块，两份文件的 SHA-256 与服务端原件逐一相同。首次连接在进入世界前显示更新完成界面 |
 | 退出后安装 | 两个新版文件安装成功，旧 daily_test.jar 自动删除，未留下旧版备份。再次启动加载 2.0.0 和 1.1.0，先核对匹配再进入世界 |
-| 离线测试 | Verify.java 的 39 项检查均通过，包含登录通道双向收发、篡改、重放和跨会话拒绝。另有 9 个安装测试覆盖新版篡改、原件变化、重复 ID、错误 ID 和成功清理 |
+| 离线测试 | Verify.java 的 39 项检查均通过，包含登录通道双向收发、篡改、重放和跨会话拒绝。另有 10 个安装测试覆盖新版篡改、原件变化、重复 ID、错误 ID 和成功清理 |
 
 ## 1.2.0 自动签名回归
 
 在隔离的 26.1.2 双端环境，清单含 2 个已有离线签名项目和 3 个自动签名项目。客户端首次缺少两个通用模组，分别为 696,572 和 4,201,188 字节。登录期间通过 AES-256-GCM 下载，首次未进入世界。退出后两项安装成功，SHA-256 与原件一致。再次启动核对 5 项，缺失 0，差异 0，成功进服。额外安装测试包括错误验签密钥、缺少临时密钥、本机信任变化、自动签名成功替换。
 未进行公网、大型整合包、代理转发、真实正版登录、多人压力或断电恢复测试。首次部署前应在目标整合包的测试存档确认兼容性。
+
+## v1.2.0 同版本客户端修复
+
+- 原客户端在 188 项真实清单中误拒绝了 3 个日期版本，修订版全部通过。用隔离目录和临时签名模拟安装 187 个缺失文件，辅助进程在游戏退出后完成校验和安装。测试没有运行整批第三方模组。
+- 另用三个仅含元数据的日期版本样例做实际双端测试。客户端发现 2 项缺失、1 项需要升级，使用 AES-256-GCM 下载，退出安装后删除对应旧文件。再次启动时清单一致并进入世界。
+- 通过 39 项基础检查、10 项版本检查和 10 项安装检查。其中包含拒绝真实版本差异、错误 ID、不同构建后缀及内容变化。
 
 ## 从源码构建
 
@@ -34,6 +40,6 @@ java -cp dist/publisher.jar Verify.java
 附加安装测试在 Windows 的执行方式如下。Linux 和 macOS 将 classpath 内的分号改为冒号即可。
 
 ```text
-javac -proc:none -encoding UTF-8 -cp "dist/pulsepatch-client-26.1.2.jar;build/deps/gson-2.13.2.jar" -d build/checks checks/pulse/InstallChecks.java
-java -cp "dist/pulsepatch-client-26.1.2.jar;build/deps/gson-2.13.2.jar;build/checks" pulse.InstallChecks
+javac -proc:none -encoding UTF-8 -cp "dist/pulsepatch-client-26.1.2.jar;build/deps/gson-2.13.2.jar;build/deps/fabric-loader-0.20.1.jar" -d build/checks checks/pulse/InstallChecks.java
+java -cp "dist/pulsepatch-client-26.1.2.jar;build/deps/gson-2.13.2.jar;build/deps/fabric-loader-0.20.1.jar;build/checks" pulse.InstallChecks
 ```

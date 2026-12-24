@@ -1,5 +1,7 @@
 # PulsePatch 多版本预览版 1.3.0-alpha.1
 
+**同版本修订**　请在两端替换原 1.3.0-alpha.1 JAR，沿用原 TLS 配置。修订包内 pp/target.properties 的 revision 为 version-check-2。
+
 适用于独立服务器与客户端。**同一服务器的双端使用同一个预览 JAR，游戏版本、加载器都要一致。** 支持范围按 [Fabric Meta](https://meta.fabricmc.net/v2/versions/game) 和 [NeoForge Maven](https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml) 选取正式游戏版本。NeoForge 1.20.1 采用早期 47.1.106 分支，[官方指南](https://docs.neoforged.net/user/docs/) 更推荐 1.20.2 及以上版本。部分游戏版本只有测试版加载器。
 
 | 选择 | 可下载的目标版本 | 适用场景 |
@@ -28,8 +30,9 @@ java -jar mods/pulsepatch-1.3.0-alpha.1-neoforge-26.4.1.jar init 127.0.0.1 25565
 ### 同步边界
 
 - 只为配置的地址和端口启用核对，单个实例仅支持一组信任配置。未配置的目标走常规登录。代理、SRV 重定向、共享地址、超时和更早的加载器握手可能影响核对。不会绕过 Minecraft 或模组本身的登录限制。
-- 每项最大 128 MiB，每批最大 512 MiB，最多 512 项。网络中断或登录超时需重新连接。支持普通单 ID JAR，NeoForge 支持常规 mods.toml、neoforge.mods.toml 和清单中的 Implementation-Version。多 ID、非标准 TOML、嵌套依赖和外部模组目录需要手动处理。存在无法解析的文件或重复 ID 时可能中止整批操作。
-- 相同 ID 和版本直接视为匹配，不比较二进制内容。自动替换只接受能确认递增的纯数字点分版本。版本号包含额外后缀或玩家版本更高时，需要手动处理。不自动更新加载器或 PulsePatch 自身。完成安装前不要改动 mods 或再次启动同一实例。
+- 每项最大 128 MiB，每批最大 512 MiB，最多 512 项。网络中断或登录超时需重新连接。支持普通单 ID JAR，NeoForge 支持常规 mods.toml、neoforge.mods.toml 和清单中的 Implementation-Version。多 ID、非标准 TOML、嵌套依赖和外部模组目录需要手动处理。无法解析的文件仍可能中止整批操作。
+- 相同 ID 和版本直接视为匹配，不比较二进制内容。数字部分的前导零不影响同版本判断，组件数量和后缀仍需一致。只在数字版本递增且后缀完全相同时自动升级，例如 26.05.18-26.1-fabric 到 26.05.19-26.1-fabric。后缀变化、不能识别或本机版本更高时需要手动处理。不自动更新加载器或 PulsePatch 自身。完成安装前不要改动 mods 或再次启动同一实例。
+- 同一 ID 有多个文件时，优先使用加载器实际加载的文件，不按文件名或时间猜测。无法确定唯一文件时，服务端会在 mod-report.txt 标为 SKIPPED，明确点名要求该 ID 时则拒绝刷新。客户端只有在服务器要求这个无法辨别的 ID 时才会暂停整批安装。未选中的副本不会被自动删除。加载器本身在启动阶段拒绝重复文件时，仍需先手动整理。
 - 服务端从本机 mods 目录读取文件，未按玩家的 Minecraft 身份逐人授权。提前检查分发清单、访问范围与版权许可。
 
 ## 发布玩法
@@ -49,7 +52,8 @@ java -jar mods/pulsepatch-1.3.0-alpha.1-neoforge-26.4.1.jar init 127.0.0.1 25565
 | Fabric 1.14、1.21.1、26.4.1 | 独立服务端实际启动、TLS 监听、数据包加载、规则从 false 到 true 再回滚为 false |
 | NeoForge 1.20.1（47.1.106）与 26.4.1（26.4.1.5-beta） | 独立服务端实际启动、TLS 监听、数据包与规则更新、回滚 |
 | Fabric 26.1.2 | 真实游戏客户端连接本地测试服，登录前以 TLS 1.3 下载两个缺失样例，退出安装，重启核对一致并进服 |
-| 四组独立进程测试 | Java 8、17、21、25 上分别验证清单排除、错误访问令牌、错误证书、下载、替换和删除、重连匹配、拒绝降级，共 28 项。NeoForge 客户端尚未做图形界面联机实测 |
+| 同版本修订回归 | Fabric 1.14、26.1.2 和 NeoForge 1.20.1、1.21.1、26.1.2，跨 Java 8、17、21、25。每组 14 项，含重复 ID、前导零、带后缀版本升级、拒绝降级、TLS 和安装校验。NeoForge 图形客户端尚未联机实测 |
+| 大批量传输 | Fabric 26.1.2 独立进程通过 TLS 1.3 核对 188 项，下载、校验并安装 187 个缺失文件，重连缺失 0 项。未启动整批第三方模组。另用 Fabric 1.14 和 26.4.1 实服验证重复 ID 正确选择已加载文件 |
 
 其余组合只完成构建和文件检查。没有公网、大型整合包和并发压力测试。版本清单来自 [Fabric Meta](https://meta.fabricmc.net/v2/versions/game)、[NeoForge 发布目录](https://maven.neoforged.net/releases/net/neoforged/neoforge/) 和 [1.20.1 旧版目录](https://maven.neoforged.net/releases/net/neoforged/forge/)。NeoForge 从 20.2 后期起可在 TOML 里声明 [Mixin 配置](https://neoforged.net/news/20.3release/)。
 

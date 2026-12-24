@@ -50,7 +50,8 @@ public final class Sync {
             out.writeUTF(WIRE);out.writeUTF(cfg.getProperty("token"));out.flush();
             check(in.readUTF().equals(WIRE),"Protocol mismatch");
             int count=in.readInt();check(count>=0&&count<=512,"Catalog size");
-            Map<String,Mods.FileMod> local=Mods.scan();
+            Set<String> ambiguous=new TreeSet<>();
+            Map<String,Mods.FileMod> local=Mods.scan(ambiguous);
             List<Entry> want=new ArrayList<>();long total=0;
             Set<String> ids=new HashSet<>();
             for(int i=0;i<count;i++){
@@ -58,9 +59,11 @@ public final class Sync {
                 c.id=in.readUTF();e.version=in.readUTF();c.hash=in.readUTF();e.size=in.readInt();
                 check(Mods.valid(c.id,e.version)&&ids.add(c.id)&&!Mods.RESERVED.contains(c.id)&&
                     c.hash.matches("[0-9a-f]{64}")&&e.size>0&&e.size<=LIMIT,"Invalid metadata");
+                check(!ambiguous.contains(c.id),"本机有多个 "+c.id+"，无法确认加载文件，请先检查 mods 目录");
                 Mods.FileMod old=local.get(c.id);
-                if(old!=null&&old.version.equals(e.version))continue;
-                check(old==null||(old.universal&&Mods.newer(e.version,old.version)),"不能自动降级或识别版本 "+c.id);
+                if(old!=null&&Mods.sameVersion(old.version,e.version))continue;
+                check(old==null||(old.universal&&Mods.newer(e.version,old.version)),"无法自动升级 "+c.id+
+                    "（本机 "+(old==null?"-":old.version)+"，服务器 "+e.version+"）。请检查版本、后缀或安装位置");
                 log(c.id+" "+(old==null?"missing":old.version)+" -> "+e.version);
                 c.name=old==null?"":old.path.getFileName().toString();c.oldHash=old==null?"":digest(old.path);
                 want.add(e);total+=e.size;

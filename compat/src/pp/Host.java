@@ -29,13 +29,15 @@ public final class Host {
         }
         Map<String,Offer> catalog=new TreeMap<>();
         List<String> report=new ArrayList<>();
-        for(Mods.FileMod m:Mods.scan().values()){
+        Set<String> ambiguous=new TreeSet<>();
+        for(Mods.FileMod m:Mods.scan(ambiguous).values()){
             if(!m.universal||exclude.contains(m.id)||(!include.contains("*")&&!include.contains(m.id)))continue;
             Offer o=new Offer(m);
             catalog.put(m.id,o);
             report.add(m.id+" | "+m.version+" | "+o.hash);
         }
-        for(String id:include)check(id.equals("*")||catalog.containsKey(id),"Missing "+id);
+        for(String id:ambiguous)report.add(id+" | SKIPPED: duplicate ID without a unique loaded file");
+        for(String id:include)check(id.equals("*")||catalog.containsKey(id),"Missing or ambiguous required ID "+id);
         check(catalog.size()<=512,"Too many mods");
         Files.write(CONFIG.resolve("mod-report.txt"),report,UTF_8);
         current=Collections.unmodifiableMap(catalog);

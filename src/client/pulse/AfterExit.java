@@ -6,12 +6,13 @@ import java.nio.file.*;
 import java.security.*;
 import java.util.*;
 import java.util.zip.*;
+import net.fabricmc.loader.api.Version;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static pulse.Distribution.*;
 
 /**
- * Local installer run with the installed client and Gson only. Downloaded files never
+ * Local installer run with the installed client, Fabric Loader and Gson. Downloaded files never
  * appear on this process's class path. The install plan comes from the parent via stdin.
  */
 public final class AfterExit {
@@ -50,7 +51,12 @@ public final class AfterExit {
             var data=JsonParser.parseString(new String(bytes,UTF_8)).getAsJsonObject();
             String found=data.get("id").getAsString();
             if(wanted!=null){
-                require(found.equals(wanted) && version.equals(data.get("version").getAsString()),"Wrong mod ID or version for "+wanted);
+                require(found.equals(wanted),"模组 ID 不符，清单为 "+wanted+"，文件为 "+found);
+                String declared=data.get("version").getAsString();
+                // The signed catalog uses Fabric's display form (e.g. 26.05.18 -> 26.5.18).
+                // Do not compare precedence: builds and prerelease text must still match exactly.
+                String loaded=Version.parse(declared).getFriendlyString();
+                require(version.equals(loaded),"模组 "+wanted+" 版本不符，清单为 "+version+"，文件为 "+declared);
                 if(incoming) require(!data.has("environment") || "*".equals(data.get("environment").getAsString()),"Not universal "+wanted);
             }
             return found;
@@ -74,6 +80,7 @@ public final class AfterExit {
             List<Change> changes=new ArrayList<>();
             for(int i=0;i<count;i++) changes.add(Change.read(in));
             Class.forName("com.google.gson.JsonParser");
+            Version.parse("1.0"); // Fail before READY if the installed loader cannot be used.
             Path home=Path.of("").toRealPath();
             Path stage=dir(dir(home.resolve("pulsepatch-updates")).resolve(batch));
             System.err.println("Waiting for Minecraft to close. Batch "+batch);

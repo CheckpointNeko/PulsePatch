@@ -22,11 +22,12 @@ public final class InstallChecks {
         var pk=keys.getPublic().getEncoded();
         Files.write(Files.createDirectories(home.resolve("config/pulsepatch")).resolve("verify.der"),pk);
         var mods=Files.createDirectory(home.resolve("mods"));
-        var old=jar(mods.resolve("custom name.jar"),"sample","1.0");
+        boolean padded=mode.equals("auto-padded-success");
+        var old=jar(mods.resolve("custom name.jar"),"sample",padded?"01.00":"1.0");
         var other=jar(mods.resolve("leave.jar"),"other","1.0");
         var otherHash=digest(other);
         var stage=Files.createDirectory(home.resolve("stage"));
-        var newer=jar(stage.resolve("incoming"),mode.equals("wrong-id")?"another":"sample","2.0");
+        var newer=jar(stage.resolve("incoming"),mode.equals("wrong-id")?"another":"sample",padded?"02.00":"2.0");
         var desc=new Item("sample","2.0",(int)Files.size(newer),digest(newer),new byte[64]);
         var temp=KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         var signer=mode.startsWith("auto")?temp:keys;
@@ -53,8 +54,32 @@ public final class InstallChecks {
         } else if(!digest(old).equals(before)||Files.exists(mods.resolve(change.target()))) throw new AssertionError("failed update modified files");
         System.out.println("PASS "+mode);
     }
+    static void versions() throws Exception {
+        var root=Files.createTempDirectory(Path.of("build"),"version-test-");
+        String[][] pairs={
+            {"26.05.18-26.1-fabric","26.5.18-26.1-fabric","yes"},
+            {"26.05.26-26.1-fabric","26.5.26-26.1-fabric","yes"},
+            {"26.04.07+26.1-fabric","26.4.7+26.1-fabric","yes"},
+            {"26.05.18-26.1-fabric","26.5.19-26.1-fabric","no"},
+            {"26.05.18-26.1-fabric","26.5.18-26.1-forge","no"},
+            {"26.04.07+26.1-fabric","26.4.7+26.2-fabric","no"},
+            {"1.0+build.01","1.0+build.1","no"},
+            {"1.0.0","1.0","no"},
+            {"snapshot-001","snapshot-001","yes"},
+            {"snapshot-001","snapshot-1","no"}
+        };
+        for(var row:pairs){
+            Path file=jar(root.resolve("test.jar"),"sample",row[0]);
+            boolean accepted=true;
+            try {metadata(file,"sample",row[1],true);}
+            catch(java.io.IOException e){accepted=false;}
+            if(accepted!=row[2].equals("yes"))throw new AssertionError(Arrays.toString(row));
+        }
+        System.out.println("PASS "+pairs.length+" Fabric version checks");
+    }
     public static void main(String[] args) throws Exception {
+        versions();
         for(String mode:List.of("bad-new","changed-old","duplicate","wrong-id","success",
-                "auto-no-key","auto-wrong-key","auto-pin-changed","auto-success")) check(mode);
+                "auto-no-key","auto-wrong-key","auto-pin-changed","auto-success","auto-padded-success")) check(mode);
     }
 }

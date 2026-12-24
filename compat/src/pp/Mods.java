@@ -56,28 +56,89 @@ final class Mods {
             return new FileMod(p,id,version,true);
         }
     }
-    static Map<String,FileMod> scan()throws Exception{
+    // A launcher may leave multiple versions in mods. Only the loader can identify the
+    // active file. Never infer it from a filename, directory iteration order or mtime.
+    static Path loadedPath(String id)throws Exception{
+        if("fabric".equals(LOADER)){
+            Class<?> loader=Class.forName("net.fabricmc.loader.api.FabricLoader");
+            Object instance=loader.getMethod("getInstance").invoke(null);
+            Optional<?> mod=(Optional<?>)loader.getMethod("getModContainer",String.class).invoke(instance,id);
+            if(!mod.isPresent())return null;
+            Object origin=Class.forName("net.fabricmc.loader.api.ModContainer").getMethod("getOrigin").invoke(mod.get());
+            Class<?> type=Class.forName("net.fabricmc.loader.api.metadata.ModOrigin");
+            if(!"PATH".equals(type.getMethod("getKind").invoke(origin).toString()))return null;
+            List<?> paths=(List<?>)type.getMethod("getPaths").invoke(origin);
+            return paths.size()==1?(Path)paths.get(0):null;
+        }
+        String prefix=MC.equals("1.20.1")?"net.minecraftforge":"net.neoforged";
+        Class<?> list=Class.forName(prefix+".fml.ModList");
+        Object instance=list.getMethod("get").invoke(null);
+        java.lang.reflect.Method resolve=list.getMethod("getModFileById",String.class);
+        Object info=resolve.invoke(instance,id);
+        if(info==null)return null;
+        java.lang.reflect.Method getFile=resolve.getReturnType().getMethod("getFile");
+        Object file=getFile.invoke(info);
+        return (Path)getFile.getReturnType().getMethod("getFilePath").invoke(file);
+    }
+    interface Resolver { Path resolve(String id)throws Exception; }
+    static Map<String,FileMod> scan(Set<String> ambiguous)throws Exception{
+        return scan(DIR,Mods::loadedPath,ambiguous);
+    }
+    static Map<String,FileMod> scan(Path dir,Resolver resolver,Set<String> ambiguous)throws Exception{
         Map<String,FileMod> files=new TreeMap<>();
-        check(Files.isDirectory(DIR,NOFOLLOW_LINKS),"Invalid mods directory");
-        try(DirectoryStream<Path> paths=Files.newDirectoryStream(DIR)){
+        Map<String,List<FileMod>> groups=new TreeMap<>();
+        check(Files.isDirectory(dir,NOFOLLOW_LINKS),"Invalid mods directory");
+        try(DirectoryStream<Path> paths=Files.newDirectoryStream(dir)){
             for(Path p:paths){
                 String name=p.getFileName().toString();
                 if(!name.toLowerCase(Locale.ROOT).endsWith(".jar")||name.startsWith("."))continue;
                 FileMod mod=inspect(p);
                 if(mod==null||RESERVED.contains(mod.id))continue;
-                check(files.put(mod.id,mod)==null,"Duplicate ID "+mod.id);
+                groups.computeIfAbsent(mod.id,k->new ArrayList<>()).add(mod);
+            }
+        }
+        for(Map.Entry<String,List<FileMod>> group:groups.entrySet()){
+            List<FileMod> candidates=group.getValue();
+            String id=group.getKey();
+            if(candidates.size()==1){files.put(id,candidates.get(0));continue;}
+            FileMod selected=null;
+            try{
+                Path active=resolver.resolve(id);
+                if(active!=null&&Files.isRegularFile(active,NOFOLLOW_LINKS)){
+                    for(FileMod mod:candidates)if(Files.isSameFile(mod.path,active)){
+                        if(selected!=null){selected=null;break;}
+                        selected=mod;
+                    }
+                }
+            }catch(Exception|LinkageError e){selected=null;log("Cannot resolve "+id+": "+e);}
+            if(selected==null){
+                ambiguous.add(id);log("Duplicate ID, no unique loaded file: "+id);
+            }else{
+                files.put(id,selected);log("Duplicate ID "+id+"; active file "+selected.path.getFileName());
             }
         }
         return files;
     }
-    // Refuse ambiguous, equal or descending versions. Compare dotted numeric releases only.
+    private static final Pattern RELEASE=Pattern.compile("([0-9]+(?:\\.[0-9]+)*)([-+][a-zA-Z0-9_+.-]+)?");
+    // Keep release qualifiers, build metadata and game/loader suffixes byte-for-byte.
+    // Only decimal components may be compared numerically.
+    static boolean sameVersion(String a,String b){
+        if(a.equals(b))return true;
+        Matcher x=RELEASE.matcher(a),y=RELEASE.matcher(b);
+        if(!x.matches()||!y.matches()||!Objects.equals(x.group(2),y.group(2)))return false;
+        String[] left=x.group(1).split("\\."),right=y.group(1).split("\\.");
+        return left.length==right.length&&compareNumbers(left,right)==0;
+    }
     static boolean newer(String next,String old){
-        if(!next.matches("\\d+(\\.\\d+)*")||!old.matches("\\d+(\\.\\d+)*"))return false;
-        String[] a=next.split("\\."),b=old.split("\\.");
+        Matcher x=RELEASE.matcher(next),y=RELEASE.matcher(old);
+        return x.matches()&&y.matches()&&Objects.equals(x.group(2),y.group(2))&&
+            compareNumbers(x.group(1).split("\\."),y.group(1).split("\\."))>0;
+    }
+    private static int compareNumbers(String[] a,String[] b){
         for(int i=0;i<Math.max(a.length,b.length);i++){
             int n=new java.math.BigInteger(i<a.length?a[i]:"0").compareTo(new java.math.BigInteger(i<b.length?b[i]:"0"));
-            if(n!=0)return n>0;
+            if(n!=0)return n;
         }
-        return false;
+        return 0;
     }
 }
