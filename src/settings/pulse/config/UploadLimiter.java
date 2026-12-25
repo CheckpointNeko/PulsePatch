@@ -6,6 +6,9 @@ import java.util.concurrent.TimeUnit;
 public final class UploadLimiter {
     private int rate;
     private long tail;
+    public synchronized String status(){
+        return rate==0?"模组上传限速已关闭":"模组上传限速已开启，合计 "+rate+" KiB/s";
+    }
     public synchronized void configure(int kib){
         if(rate!=kib){rate=kib;tail=System.nanoTime();}
     }

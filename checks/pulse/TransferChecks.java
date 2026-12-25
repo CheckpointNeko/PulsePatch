@@ -39,6 +39,13 @@ public final class TransferChecks {
             TransferSettings automatic=TransferSettings.load(dir,warnings::add);
             check(automatic.transfer&&!automatic.requireKey,"first use");
             check(automatic.uploadKiBps==0,"legacy unlimited");
+            for(boolean enabled:new boolean[]{true,false,true}){
+                Files.writeString(path,"encryptedModTransfer=true\nuploadLimitKiBps=768\nuploadLimitEnabled="+enabled,UTF_8);
+                TransferSettings s=TransferSettings.load(dir,warnings::add);
+                check(s.transfer&&s.uploadKiBps==(enabled?768:0),"toggle limit");
+            }
+            Files.writeString(path,"encryptedModTransfer=true\nuploadLimitEnabled=true",UTF_8);
+            check(TransferSettings.load(dir,warnings::add).uploadKiBps==2048,"switch default rate");
             for(int speed:new int[]{0,256,2048,1048576}){
                 Files.writeString(path,"encryptedModTransfer=true\nuploadLimitKiBps="+speed,UTF_8);
                 TransferSettings loaded=TransferSettings.load(dir,warnings::add);
@@ -67,6 +74,9 @@ public final class TransferChecks {
             check(!TransferSettings.enabled(dir,warnings::add)&&warnings.isEmpty(),"disabled");
             check(Files.readString(path).equals(off),"preserve user file");
             for(String invalid:List.of("","transfer=true","encryptedModTransfer=no",
+                    "encryptedModTransfer=true\nuploadLimitEnabled=bad",
+                    "encryptedModTransfer=true\nuploadLimitEnabled=true\nuploadLimitKiBps=0",
+                    "encryptedModTransfer=true\nuploadLimitEnabled=false\nuploadLimitEnabled=true",
                     "encryptedModTransfer=true\nuploadLimitKiBps=-1",
                     "encryptedModTransfer=true\nuploadLimitKiBps=255",
                     "encryptedModTransfer=true\nuploadLimitKiBps=1048577",

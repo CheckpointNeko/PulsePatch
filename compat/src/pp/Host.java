@@ -28,7 +28,7 @@ public final class Host {
     static synchronized void refresh()throws Exception{
         TransferSettings settings=TransferSettings.load(CONFIG,Setup::log);
         upload.configure(settings.uploadKiBps);
-        log("uploadLimitKiBps="+settings.uploadKiBps+" (shared, 0=unlimited)");
+        log(upload.status());
         open=false;
         if(!settings.transfer){
             // Keep the authenticated endpoint available for installed clients, including

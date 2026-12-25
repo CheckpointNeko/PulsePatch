@@ -62,7 +62,7 @@ final class ModService {
     String refresh(MinecraftServer server) throws Exception {
         rebuild();
         server.getPlayerList().getPlayers().forEach(this::list);
-        return enabled?"加密传输已启用，清单共 "+catalog.items().size()+" 项，进服时可下载 "+login.count()+" 项"
+        return enabled?"加密传输已启用，清单共 "+catalog.items().size()+" 项，进服时可下载 "+login.count()+" 项 | "+LoginHost.upload.status()
                 :"模组加密传输已关闭，已停止分发模组。";
     }
     private void list(ServerPlayer player) {
@@ -80,7 +80,7 @@ final class ModService {
     private void rebuild() throws Exception {
         var settings=TransferSettings.load(dir,warning->LOG.warn("{}",warning));
         LoginHost.upload.configure(settings.uploadKiBps);
-        LOG.info("PulsePatch uploadLimitKiBps={} (shared, 0=unlimited)",settings.uploadKiBps);
+        LOG.info("PulsePatch {}",LoginHost.upload.status());
         if(!settings.transfer){
             // Publish an empty snapshot before doing any scanning. Existing login sessions
             // invalidate their snapshot, queued PLAY requests cannot start new streams.

@@ -30,6 +30,7 @@ public final class Packs {
             if(args.length==2&&args[1].equals("mods")){Host.refresh();return "list";}
             init();
             if(args.length==2&&args[1].equals("status")){
+                log(Host.upload.status());
                 log("Active: "+(Files.exists(live)?live:"none")+"; history: "+history);return "list";
             }
             boolean rollback=args.length==2&&args[1].equals("rollback");

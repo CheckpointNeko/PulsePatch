@@ -25,8 +25,10 @@ public final class TransferSettings {
             KEY+"=true",
             "# true 需预配公钥或邀请。false 首次在游戏内核对指纹，预览版会开放清单下载。",
             PRESET+"=true",
-            "# 所有玩家共享的模组上传上限，单位 KiB/s。0 不限速，允许 256 到 1048576。",
-            "uploadLimitKiBps=0");
+            "# true 开启总上传限速，false 关闭并保留数值。",
+            "uploadLimitEnabled=false",
+            "# 所有玩家共享的模组上传上限，单位 KiB/s，允许 256 到 1048576。",
+            "uploadLimitKiBps=2048");
 
     public static boolean enabled(Path directory,Consumer<String> warn) {
         return load(directory,warn).transfer;
@@ -39,7 +41,7 @@ public final class TransferSettings {
                 Files.write(path,DEFAULTS,UTF_8,StandardOpenOption.CREATE_NEW);
             if(!Files.isRegularFile(path,NOFOLLOW_LINKS)||Files.size(path)>16384)
                 throw new IOException("Expected a regular file up to 16 KiB");
-            Boolean result=null,pre=null;
+            Boolean result=null,pre=null,limit=null;
             Integer speed=null;
             try(BufferedReader reader=new BufferedReader(new InputStreamReader(
                     Files.newInputStream(path,NOFOLLOW_LINKS),UTF_8))){
@@ -59,12 +61,17 @@ public final class TransferSettings {
                     if(!value.equalsIgnoreCase("true")&&!value.equalsIgnoreCase("false"))
                         throw new IOException("Expected true or false");
                     if(KEY.equals(key)&&result==null)result=Boolean.valueOf(value);
+                    else if("uploadLimitEnabled".equals(key)&&limit==null)limit=Boolean.valueOf(value);
                     else if(PRESET.equals(key)&&pre==null)pre=Boolean.valueOf(value);
                     else throw new IOException("Unknown or duplicate setting: "+key);
                 }
             }
             if(result==null)throw new IOException("Missing "+KEY);
-            return new TransferSettings(result,pre==null||pre,speed==null?0:speed);
+            // Preserve settings written before the separate switch was introduced.
+            if(Boolean.TRUE.equals(limit)&&speed!=null&&speed==0)
+                throw new IOException("Set uploadLimitKiBps to 256..1048576 when enabled");
+            int effective=Boolean.FALSE.equals(limit)?0:speed!=null?speed:Boolean.TRUE.equals(limit)?2048:0;
+            return new TransferSettings(result,pre==null||pre,effective);
         } catch(IOException|SecurityException e) {
             warn.accept("PulsePatch 模组传输已暂停，请检查 "+path+" | "+e.getMessage());
             return new TransferSettings(false,true,0);

@@ -6,13 +6,14 @@ PulsePatch 在进入 Minecraft Java 服务器前核对模组。**玩家在游戏
 
 ## 限制模组上传速度
 
-在服务端的 `transfer.properties` 中添加或修改以下一行。稳定版文件位于 `config/pulsepatch/`，预览版位于 `config/pulsepatch-port/`。
+在服务端的 `transfer.properties` 中添加或修改以下两行。稳定版文件位于 `config/pulsepatch/`，预览版位于 `config/pulsepatch-port/`。
 
 ```properties
+uploadLimitEnabled=true
 uploadLimitKiBps=2048
 ```
 
-所有玩家共享 2 MiB/s（约 16.8 Mbps）。可选 256 至 1048576 的整数，单位 KiB/s。设为 `0` 或省略此项时不限速。配置错误或重复会暂停分发。更新服务端 JAR 后先重启。以后修改配置可在控制台执行 `hotpatch mods`，请尽量在无人下载时重载，刷新清单会中断正在下载的批次。
+所有玩家共享 2 MiB/s（约 16.8 Mbps）。可选 256 至 1048576 的整数，单位 KiB/s。将 `uploadLimitEnabled` 改为 `false` 可关闭限速并保留数值。新配置默认关闭。老配置仅有 `uploadLimitKiBps` 时沿用原上限，未设置或为 0 时不限速。开启时不填数值则默认 2048，不能填 0。配置错误或重复会暂停分发。更新服务端 JAR 后先重启。以后修改配置可在控制台执行 `hotpatch mods`，请尽量在无人下载时重载，刷新清单会中断正在下载的批次。用 `hotpatch status` 查看当前限速状态和生效上限。
 
 限速按模组文件字节计算，涵盖进服下载和稳定版的游戏内手动下载。分块发送会有短时峰值，协议开销、清单和正常游戏流量另计。请给游戏留出上行带宽。多名玩家同时下载大包时耗时增加，预览版还可能受游戏或代理登录超时限制。
 

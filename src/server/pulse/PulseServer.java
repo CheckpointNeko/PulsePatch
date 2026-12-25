@@ -57,7 +57,7 @@ public final class PulseServer implements DedicatedServerModInitializer {
                 }
             }));
             root.then(literal("status").executes(ctx -> {
-                ctx.getSource().sendSuccess(() -> Component.literal("[PulsePatch] " + (live == null ? "尚未就绪" : live.status())),false);
+                ctx.getSource().sendSuccess(() -> Component.literal("[PulsePatch] " + (live == null ? "尚未就绪" : live.status())+" | "+LoginHost.upload.status()),false);
                 return 1;
             }));
             for (String mode : new String[]{"check","apply"}) {
