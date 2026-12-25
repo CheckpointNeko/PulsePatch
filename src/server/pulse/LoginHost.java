@@ -23,15 +23,15 @@ public final class LoginHost {
         GameProfile pulsepatch$profile();
     }
     private record Catalog(ModWire.Listing list,Map<String,ModService.FileItem> sources,PrivateKey key,
-                           ModWire.Listing automatic,Map<String,ModService.FileItem> autoFiles,byte[] publicKey) {}
+                           ModWire.Listing automatic,Map<String,ModService.FileItem> autoFiles,byte[] publicKey,byte[] enrollment) {}
     private volatile Catalog current;
     private static final ConcurrentMap<ServerLoginPacketListenerImpl,Session> sessions = new ConcurrentHashMap<>();
     private static final Semaphore slots=new Semaphore(8);
     private static final ExecutorService tasks=Executors.newVirtualThreadPerTaskExecutor();
 
     void publish(ModWire.Listing listing,Map<String,ModService.FileItem> files,PrivateKey key,
-                 ModWire.Listing automatic,Map<String,ModService.FileItem> autoFiles,byte[] publicKey) {
-        current=new Catalog(listing,files,key,automatic,autoFiles,publicKey);
+                 ModWire.Listing automatic,Map<String,ModService.FileItem> autoFiles,byte[] publicKey,byte[] enrollment) {
+        current=new Catalog(listing,files,key,automatic,autoFiles,publicKey,enrollment);
     }
     int count(){return current.publicKey().length==0 ? current.sources().size() : current.autoFiles().size();}
     public static boolean transferring(Object listener) {
@@ -54,6 +54,7 @@ public final class LoginHost {
             var out=packet(HELLO);
             out.writeByteArray(catalog.list().certificate());
             out.writeByteArray(s.salt);
+            if(catalog.enrollment().length>0)out.writeByteArray(catalog.enrollment());
             sender.sendPacket(CHANNEL,out);
             LOG.info("PulsePatch LOGIN | checking {} mods before configuration for {}",catalog.list().items().size(),h.getUserName());
         });

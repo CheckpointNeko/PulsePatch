@@ -20,7 +20,8 @@ import static pulse.ModWire.*;
 
 final class ModDownloads {
     private static final Logger LOG=LoggerFactory.getLogger("PulsePatch");
-    private final PublicKey pin;
+    private final PublicKey configured;
+    private PublicKey pin;
     private PublicKey server;
     private record Difference(Item item,String installed,boolean fetchable) {}
     private final Map<String,Difference> diff=new TreeMap<>();
@@ -31,7 +32,7 @@ final class ModDownloads {
     private volatile Object reviewing;
     private int total=-1, missing, delay;
 
-    ModDownloads(PublicKey pin) {this.pin=pin;}
+    ModDownloads(PublicKey pin) {this.configured=pin;}
     void init() {
         ModWire.register();
         ClientPlayNetworking.registerGlobalReceiver(Listing.TYPE,(listing,ctx) -> compare(listing));
@@ -66,6 +67,15 @@ final class ModDownloads {
         server=null;
         total=listing.items().size();
         missing=0;
+        pin=configured;
+        if(pin==null&&listing.certificate().length!=0)try{
+            Path home=FabricLoader.getInstance().getGameDir();
+            if(Files.notExists(AfterExit.trustFile(home,""),LinkOption.NOFOLLOW_LINKS)){
+                String addr=Consent.endpoint(Minecraft.getInstance().getConnection().getConnection().getRemoteAddress());
+                Path key=AfterExit.trustFile(home,Release.hex(addr.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                if(Files.isRegularFile(key,LinkOption.NOFOLLOW_LINKS))pin=Release.verifier(key);
+            }
+        }catch(Exception invalid){LOG.warn("Cannot load server identity",invalid);}
         if (pin!=null && listing.certificate().length!=0) {
             try {server=authenticate(pin,listing.certificate());}
             catch(Exception e){say("分发证书验证失败，已禁用下载",0xFF9987);}

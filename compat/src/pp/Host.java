@@ -13,6 +13,9 @@ import static pp.Setup.*;
 public final class Host {
     static final Semaphore slots=new Semaphore(6);
     static SSLServerSocket listener;
+    static volatile byte[] announcement;
+    static volatile boolean open;
+    static byte[] advertisement(){return open?announcement:null;}
     static final class Offer {
         final Mods.FileMod file; final String hash; final int size;
         Offer(Mods.FileMod m)throws Exception{
@@ -22,7 +25,9 @@ public final class Host {
     }
     static volatile Map<String,Offer> current=Collections.emptyMap();
     static synchronized void refresh()throws Exception{
-        if(!TransferSettings.enabled(CONFIG,Setup::log)){
+        TransferSettings settings=TransferSettings.load(CONFIG,Setup::log);
+        open=false;
+        if(!settings.transfer){
             // Keep the authenticated endpoint available for installed clients, including
             // older builds. An empty catalog lets them continue login without any transfer.
             current=Collections.emptyMap();
@@ -49,6 +54,8 @@ public final class Host {
         check(catalog.size()<=512,"Too many mods");
         Files.write(CONFIG.resolve("mod-report.txt"),report,UTF_8);
         current=Collections.unmodifiableMap(catalog);
+        open=!settings.requireKey;
+        if(open)log("Public TLS distribution: anyone can download the catalog and listed mods");
         log("Catalog ready: "+catalog.size()+" encryptedModTransfer=true");
     }
     public static synchronized void start(){
@@ -73,10 +80,13 @@ public final class Host {
             Properties server=read(ROOT.resolve("server.properties"));
             String bind=server.getProperty("server-ip","").trim();
             int port=Integer.parseInt(cfg.getProperty("port"));
+            byte[] cert=store.getCertificate("pulse").getEncoded();
+            log("Certificate SHA-256 "+Discovery.fingerprint(cert));
             SSLServerSocket ss=(SSLServerSocket)ctx.getServerSocketFactory().createServerSocket(port,16,
                     bind.isEmpty()?null:InetAddress.getByName(bind));
             ss.setEnabledProtocols(protocols(ss.getSupportedProtocols()));
             listener=ss;
+            announcement=Discovery.response(port,cert);
             worker("listener",()->listen(ss,cfg.getProperty("token")));
             log("TLS listening "+ss.getLocalSocketAddress());
         }catch(Exception e){log("Sync disabled: "+e);}
@@ -93,8 +103,13 @@ public final class Host {
                     s.setSoTimeout(15000);s.startHandshake();
                     DataInputStream in=new DataInputStream(new BufferedInputStream(s.getInputStream()));
                     DataOutputStream out=new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
-                    if(!WIRE.equals(in.readUTF())||!MessageDigest.isEqual(token.getBytes(UTF_8),in.readUTF().getBytes(UTF_8)))return;
-                    Map<String,Offer> snapshot=current;
+                    String wire=in.readUTF();
+                    boolean guest=wire.equals(WIRE+"/public");
+                    if(!guest&&(!WIRE.equals(wire)||!MessageDigest.isEqual(token.getBytes(UTF_8),in.readUTF().getBytes(UTF_8))))return;
+                    Map<String,Offer> snapshot;
+                    synchronized(Host.class){
+                        snapshot=guest&&!open?Collections.<String,Offer>emptyMap():current;
+                    }
                     out.writeUTF(WIRE);out.writeInt(snapshot.size());
                     for(Offer o:snapshot.values()){
                         out.writeUTF(o.file.id);out.writeUTF(o.file.version);out.writeUTF(o.hash);out.writeInt(o.size);
@@ -103,7 +118,7 @@ public final class Host {
                     Set<String> sent=new HashSet<>();long total=0;
                     for(String id;!(id=in.readUTF()).isEmpty();){
                         Offer o=snapshot.get(id);
-                        check(snapshot==current&&o!=null&&sent.add(id)&&(total+=o.size)<=4L*LIMIT,"Invalid request");
+                        check((!guest||open)&&snapshot==current&&o!=null&&sent.add(id)&&(total+=o.size)<=4L*LIMIT,"Invalid request");
                         check(digest(o.file.path).equals(o.hash),"File changed");
                         try(InputStream data=Files.newInputStream(o.file.path,LinkOption.NOFOLLOW_LINKS)){
                             byte[] b=new byte[65536];

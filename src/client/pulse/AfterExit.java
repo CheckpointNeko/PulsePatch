@@ -71,6 +71,7 @@ public final class AfterExit {
             require(parent.pid()==pid,"Unexpected parent");
             String batch=UUID.fromString(in.readUTF()).toString();
             String fingerprint=in.readUTF();
+            String trustId=in.readUTF();
             // Private parent pipe only. Never read a verification key supplied by a staged JAR.
             int length=in.readInt();
             require(length>0 && length<=96,"Invalid catalog key length");
@@ -88,7 +89,7 @@ public final class AfterExit {
             System.out.flush();
             if(in.read()!=1) return;
             parent.onExit().join();
-            apply(home,stage,batch,fingerprint,changes,signer);
+            apply(home,stage,batch,fingerprint,changes,signer,trustId);
             Files.writeString(stage.resolve("installed.txt"),"Installed "+count+" verified mod(s).",StandardOpenOption.CREATE_NEW);
             System.err.println("Installed "+count+" verified mod(s).");
         } catch(Throwable t) {t.printStackTrace(System.err);System.exit(1);}
@@ -98,8 +99,19 @@ public final class AfterExit {
         apply(home,stage,batch,fingerprint,changes,null);
     }
     static void apply(Path home,Path stage,String batch,String fingerprint,List<Change> changes,PublicKey signer) throws Exception {
+        apply(home,stage,batch,fingerprint,changes,signer,"");
+    }
+    static Path trustFile(Path home,String id)throws IOException{
+        Path root=home.resolve("config/pulsepatch");
+        if(id.isEmpty())return root.resolve("verify.der");
+        require(id.matches("[0-9a-f]{64}"),"Invalid server identity");
+        Path trusted=root.resolve("trusted");
+        if(!Files.notExists(trusted,NOFOLLOW_LINKS))dir(trusted);
+        return trusted.resolve(id+".der");
+    }
+    static void apply(Path home,Path stage,String batch,String fingerprint,List<Change> changes,PublicKey signer,String trustId) throws Exception {
         Path mods=dir(home.resolve("mods"));
-        Path pub=regular(home.resolve("config/pulsepatch/verify.der"));
+        Path pub=regular(trustFile(home,trustId));
         PublicKey key=Release.verifier(pub);
         require(Release.hex(key.getEncoded()).equals(fingerprint),"Publisher changed");
         Map<String,Path> old=new LinkedHashMap<>();

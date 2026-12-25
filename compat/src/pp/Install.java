@@ -30,14 +30,22 @@ public final class Install {
         check(path!=null&&Files.isRegularFile(path,NOFOLLOW_LINKS),"Cannot locate PulsePatch JAR");
         return path.toAbsolutePath();
     }
-    static void arm(Path batch,List<Change> changes)throws Exception{
+    static Path trustFile(String id)throws IOException{
+        if(id.isEmpty())return CONFIG.resolve("client.properties");
+        check(id.matches("[0-9a-f]{64}"),"Invalid trust ID");
+        Path dir=CONFIG.resolve("trusted");
+        Files.createDirectories(dir);
+        check(Files.isDirectory(dir,NOFOLLOW_LINKS),"Invalid trust directory");
+        return dir.resolve(id+".properties");
+    }
+    static void arm(Path batch,List<Change> changes,String id,String fingerprint)throws Exception{
         Path jar=self();
         Process p=new ProcessBuilder(tool(File.separatorChar=='\\'?"javaw":"java"),"-Xmx96m","-cp",
                 jar.toString(),"pp.Install").directory(ROOT.toFile()).redirectError(batch.resolve("install.log").toFile()).start();
         try{
             DataOutputStream out=new DataOutputStream(p.getOutputStream());
             out.writeUTF(batch.getFileName().toString());
-            out.writeUTF(digest(CONFIG.resolve("client.properties")));
+            out.writeUTF(id);out.writeUTF(fingerprint);
             out.writeInt(changes.size());
             for(Change c:changes){out.writeUTF(c.id);out.writeUTF(c.hash);out.writeUTF(c.name);out.writeUTF(c.oldHash);}
             out.flush();
@@ -49,6 +57,7 @@ public final class Install {
     public static void main(String[] argv)throws Exception{
         DataInputStream in=new DataInputStream(System.in);
         Path batch=ROOT.resolve("pulsepatch-port-updates").resolve(UUID.fromString(in.readUTF()).toString());
+        Path trust=trustFile(in.readUTF());
         String fingerprint=in.readUTF();int count=in.readInt();
         check(count>0&&count<=512,"Invalid count");
         List<Change> changes=new ArrayList<>();
@@ -61,7 +70,7 @@ public final class Install {
         System.out.write(1);System.out.flush();
         if(in.read()!=1||in.read()!=-1)return;
         Thread.sleep(1000);
-        check(digest(CONFIG.resolve("client.properties")).equals(fingerprint),"Changed trust");
+        check(digest(trust).equals(fingerprint),"Changed trust");
         apply(batch,changes);
         Files.write(batch.resolve("installed.txt"),Arrays.asList("Installed "+count),StandardOpenOption.CREATE_NEW);
     }

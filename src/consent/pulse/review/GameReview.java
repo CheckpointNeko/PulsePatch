@@ -42,6 +42,7 @@ final class GameReview {
     }
     private GameReview(int mapping,Review review)throws Exception{
         this.mapping=mapping;this.review=review;
+        if(review.trust())stage=1;
         Class<?> mc=type("client.Minecraft","class_310");
         Class<?> base=type("client.gui.screens.Screen","class_437");
         Class<?> dialog=type("client.gui.screens.ConfirmScreen","class_410");
@@ -162,7 +163,12 @@ final class GameReview {
         String title,body,yes;
         detachedShown=review.detached;
         String hint=detachedShown?"登录已暂停。同意后请在 2 分钟内重连。":"5 分钟未确认将自动拒绝。";
-        if(stage==1){
+        if(review.trust()){
+            title="PulsePatch  |  首次信任服务器？";
+            body=review.server+"\nSHA-256\n"+review.identity.substring(0,32)+"\n"+review.identity.substring(32)+
+                    "\n请通过其他可信渠道向服主核对以上指纹。\n不一致或无法确认时，请拒绝。\n仅保存身份，下载模组还需另行确认。\n"+hint;
+            yes="已核对，信任此服务器";
+        }else if(stage==1){
             title="PulsePatch  |  仅允许本次"+(review.install?"安装":"下载")+"？";
             body=review.server+"\n"+summary+"\n\n模组可执行代码、读取文件或窃取账号。\n加密与校验无法保证模组没有病毒。\n"+
                     (review.install?"退出游戏时安装，并删除被替换的旧版本。":"仅保存至 pulsepatch-downloads，不自动安装。")+

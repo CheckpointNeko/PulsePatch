@@ -14,6 +14,8 @@ import static pp.Setup.*;
 public final class Sync {
     private static final Consent consent=new Consent(Names.CONNECTION.equals("net.minecraft.class_2535")
             ?Consent.INTERMEDIARY:Names.LITERAL.equals("m_237113_")?Consent.SRG:Consent.NAMED);
+    private static final Consent enrollment=new Consent(Names.CONNECTION.equals("net.minecraft.class_2535")
+            ?Consent.INTERMEDIARY:Names.LITERAL.equals("m_237113_")?Consent.SRG:Consent.NAMED);
     static boolean pending;
     static final class Entry {
         String version;int size;Install.Change change;
@@ -35,23 +37,39 @@ public final class Sync {
             check(pin.equals(s.getSession().getPeerCertificates()[0]),"Server certificate changed");
             log("Authenticated "+s.getSession().getProtocol());
             return s;
-        }catch(Exception e){s.close();throw e;}
+        }catch(SSLHandshakeException e){s.close();throw new IOException("TLS 验证失败，请向服主核实证书是否变更。",e);}
+        catch(Exception e){s.close();throw e;}
     }
     static synchronized int run(InetSocketAddress remote,java.util.function.BooleanSupplier active)throws Exception{
         Path conf=CONFIG.resolve("client.properties");
-        if(Files.notExists(conf,NOFOLLOW_LINKS))return 0;
-        String initialTrust=digest(conf);
-        Properties cfg=read(conf);
+        String endpoint=Consent.endpoint(remote);
+        boolean guest=Files.notExists(conf,NOFOLLOW_LINKS);
+        String id=guest?Discovery.fingerprint((WIRE+"|"+endpoint).getBytes(java.nio.charset.StandardCharsets.UTF_8)):"";
+        if(guest)conf=Install.trustFile(id);
+        boolean first=guest&&Files.notExists(conf,NOFOLLOW_LINKS);
+        String initialTrust=first?"":digest(conf);
+        Properties cfg=first?Discovery.find(remote):read(conf);
+        if(cfg==null)return 0;
         if(Integer.parseInt(cfg.getProperty("gamePort"))!=remote.getPort())return 0;
         String host=cfg.getProperty("host");
         if(!host.equalsIgnoreCase(remote.getHostString())&&!Arrays.asList(InetAddress.getAllByName(host)).contains(remote.getAddress()))return 0;
         check(WIRE.equals(cfg.getProperty("target")),"Wrong loader or Minecraft version");
         check(!pending,"已有待安装更新，请完全退出游戏。");
+        if(first)enrollment.trust(endpoint+" (TLS "+cfg.getProperty("port")+")",
+                Discovery.fingerprint(Base64.getDecoder().decode(cfg.getProperty("certificate"))),active);
+        check(active.getAsBoolean(),"连接已取消");
         try(SSLSocket s=connect(cfg,remote.getAddress())){
             DataInputStream in=new DataInputStream(new BufferedInputStream(s.getInputStream()));
             DataOutputStream out=new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
-            out.writeUTF(WIRE);out.writeUTF(cfg.getProperty("token"));out.flush();
+            out.writeUTF(guest?WIRE+"/public":WIRE);
+            if(!guest)out.writeUTF(cfg.getProperty("token"));
+            out.flush();
             check(in.readUTF().equals(WIRE),"Protocol mismatch");
+            if(first){
+                check(active.getAsBoolean(),"连接已取消");
+                save(cfg,conf);initialTrust=digest(conf);
+                log("Saved TLS certificate for "+endpoint);
+            }
             int count=in.readInt();check(count>=0&&count<=512,"Catalog size");
             Set<String> ambiguous=new TreeSet<>();
             Map<String,Mods.FileMod> local=Mods.scan(ambiguous);
@@ -113,7 +131,7 @@ public final class Sync {
                 out.writeUTF("");out.flush();
                 check(active.getAsBoolean(),"Cancelled");
                 check(initialTrust.equals(digest(conf)),"Trust configuration changed");
-                Install.arm(dir,changes);pending=true;ready=true;
+                Install.arm(dir,changes,id,initialTrust);pending=true;ready=true;
                 log("Verified "+changes.size()+" files. Exit the game to install.");
                 return changes.size();
             }finally{

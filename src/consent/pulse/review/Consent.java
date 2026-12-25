@@ -54,6 +54,7 @@ public final class Consent {
             for(int i=0;i<mods.size();i++)if(!mods.get(i).same(other.mods.get(i)))return false;
             return true;
         }
+        boolean trust(){return mods.isEmpty();}
         boolean expired(){return System.nanoTime()-start>=TimeUnit.MINUTES.toNanos(5);}
         void finish(boolean allowed){answer.complete(allowed&&!expired()?System.nanoTime():null);}
         void fail(Throwable cause){answer.completeExceptionally(new IOException(UNAVAILABLE,cause));}
@@ -62,7 +63,13 @@ public final class Consent {
     public synchronized void review(String server,String identity,List<Mod> mods,boolean install,
                                     BooleanSupplier active)throws IOException{
         if(server.isEmpty()||mods.isEmpty()||mods.size()>1024||!active.getAsBoolean())throw new IOException(CANCELLED);
-        Review current=new Review(server,identity,mods,install);
+        decide(new Review(server,identity,mods,install),active);
+    }
+    public synchronized void trust(String server,String fingerprint,BooleanSupplier active)throws IOException{
+        if(server.isEmpty()||!fingerprint.matches("[0-9a-f]{64}")||!active.getAsBoolean())throw new IOException(CANCELLED);
+        decide(new Review(server,fingerprint,Collections.<Mod>emptyList(),true),active);
+    }
+    private void decide(Review current,BooleanSupplier active)throws IOException{
         if(pending!=null){
             Review prior=pending;
             if(current.same(prior)&&!prior.expired()&&!prior.answer.isDone())throw new IOException(WAITING);
@@ -83,7 +90,7 @@ public final class Consent {
                     throw new IOException(CANCELLED);
                 }catch(TimeoutException tick){
                     // Leave the review open even on servers with short login timeouts.
-                    if(install&&System.nanoTime()-current.start>=TimeUnit.SECONDS.toNanos(10)){
+                    if(current.install&&System.nanoTime()-current.start>=TimeUnit.SECONDS.toNanos(10)){
                         pending=current;current.detached=true;
                         throw new IOException(WAITING);
                     }

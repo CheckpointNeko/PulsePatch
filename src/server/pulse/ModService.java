@@ -78,14 +78,15 @@ final class ModService {
     }
 
     private void rebuild() throws Exception {
-        if(!TransferSettings.enabled(dir,warning->LOG.warn("{}",warning))){
+        var settings=TransferSettings.load(dir,warning->LOG.warn("{}",warning));
+        if(!settings.transfer){
             // Publish an empty snapshot before doing any scanning. Existing login sessions
             // invalidate their snapshot, queued PLAY requests cannot start new streams.
             enabled=false;
             catalog=new Listing(List.of(),NONE);
             offers=Map.of();
             exchange=null;
-            login.publish(catalog,offers,null,catalog,offers,NONE);
+            login.publish(catalog,offers,null,catalog,offers,NONE,NONE);
             stopStreams();
             LOG.info("PulsePatch encryptedModTransfer=false | mod distribution paused");
             return;
@@ -177,7 +178,8 @@ final class ModService {
         offers=Map.copyOf(allowed);
         exchange=privateKey;
         login.publish(catalog,offers,exchange,new Listing(List.copyOf(autoItems),cert),Map.copyOf(autoFiles),
-                online==null ? NONE : online.getPublic().getEncoded());
+                online==null ? NONE : online.getPublic().getEncoded(),settings.requireKey||pin==null?NONE:pin.getEncoded());
+        if(pin!=null)LOG.info("PulsePatch requirePreinstalledKey={} | SHA-256 {}",settings.requireKey,Release.hex(pin.getEncoded()));
         enabled=true;
         LOG.info("PulsePatch mod list={} login={} offlineSigned={} encryptedModTransfer=true",items.size(),login.count(),offers.size());
     }

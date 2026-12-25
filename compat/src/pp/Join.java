@@ -8,8 +8,12 @@ public final class Join extends ChannelOutboundHandlerAdapter {
     private final Object connection;
     private Join(Object conn){connection=conn;}
     public static void attach(ChannelHandlerContext ctx,Object conn){
-        if(ctx.channel().parent()!=null||!(ctx.channel().remoteAddress() instanceof InetSocketAddress)
-                ||!Files.isRegularFile(CONFIG.resolve("client.properties")))return;
+        if(!(ctx.channel().remoteAddress() instanceof InetSocketAddress))return;
+        if(ctx.channel().parent()!=null){
+            if(Host.advertisement()!=null&&ctx.pipeline().get("splitter")!=null)
+                ctx.pipeline().addAfter("splitter","pulsepatch_discovery",new Discovery.Handler());
+            return;
+        }
         ctx.pipeline().addBefore(ctx.name(),"pulsepatch_preflight",new Join(conn));
     }
     @Override public void write(ChannelHandlerContext ctx,Object msg,ChannelPromise promise){

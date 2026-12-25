@@ -27,13 +27,14 @@ import static pulse.Handshake.*;
 final class LoginClient {
     private static final Logger LOG=LoggerFactory.getLogger("PulsePatch");
     private final FabricLoader loader=FabricLoader.getInstance();
-    private final PublicKey pin;
+    private final PublicKey configured;
+    private final Consent enrollment=new Consent(Consent.NAMED);
     private final Consent consent=new Consent(Consent.NAMED);
     private final Map<ClientHandshakePacketListenerImpl,Attempt> sessions=new ConcurrentHashMap<>();
     private final ExecutorService io=Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("PulsePatch download").factory());
     private boolean pending;
     private volatile List<Change> completed;
-    LoginClient(PublicKey pin){this.pin=pin;}
+    LoginClient(PublicKey pin){this.configured=pin;}
 
     void init() {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc->{
@@ -75,7 +76,9 @@ final class LoginClient {
         volatile boolean cancelled;
         boolean greeted,listed,committed;
         Transport transport;
-        PublicKey catalogSigner=pin;
+        PublicKey pin=configured,catalogSigner=pin;
+        String trustId="";
+        boolean enrolling;
         byte[] serverCertificate=NONE;
         final boolean allowAuto=!offlineOnly();
         OutputStream out;
@@ -100,7 +103,20 @@ final class LoginClient {
                 if(pending){disconnect("已准备好模组更新。请完全退出游戏，等待替换完成后重启。");return packet(STOP);}
                 byte[] cert=wire.readByteArray(160),salt=wire.readByteArray(32);
                 show("正在与服务器核对模组…");
+                byte[] offer=wire.isReadable()?wire.readByteArray(96):NONE;
+                require(!wire.isReadable(),"无效的身份信息");
+                String source=Consent.endpoint(access.pulsepatch$connection().getRemoteAddress());
+                if(pin==null&&offer.length>0){
+                    require(!source.isEmpty()&&Files.notExists(loader.getConfigDir().resolve("pulsepatch/verify.der"),NOFOLLOW_LINKS),
+                            "请检查已配置的公钥，不能自动替换。");
+                    trustId=Release.hex(source.getBytes(UTF_8));
+                    Path saved=trustFile(home,trustId);
+                    enrolling=Files.notExists(saved,NOFOLLOW_LINKS);
+                    pin=enrolling?catalogKey(offer):Release.verifier(regular(saved));
+                }
                 if(pin==null || cert.length==0) return packet(COMPARE_ONLY);
+                require(offer.length==0||Arrays.equals(pin.getEncoded(),offer),"服务器公钥已变化，已停止同步。请向服主核实指纹。");
+                catalogSigner=pin;
                 var server=authenticate(pin,cert);
                 serverCertificate=cert;
                 var pair=KeyPairGenerator.getInstance("X25519").generateKeyPair();
@@ -123,6 +139,17 @@ final class LoginClient {
                         catalogSigner=catalogKey(plain.readByteArray(96));
                         require(!plain.isReadable(),"清单格式异常");
                         LOG.info("PulsePatch LOGIN | authenticated automatic catalog");
+                    }
+                    if(enrolling){
+                        // Only prompt after the authenticated response proves possession of the certified key.
+                        String source=Consent.endpoint(access.pulsepatch$connection().getRemoteAddress());
+                        enrollment.trust(source,Release.hex(pin.getEncoded()),()->!cancelled&&handler.isAcceptingMessages());
+                        require(!cancelled&&handler.isAcceptingMessages(),"连接已取消");
+                        Path saved=trustFile(home,trustId);
+                        Files.createDirectories(saved.getParent());
+                        dir(saved.getParent());
+                        Files.write(saved,pin.getEncoded(),StandardOpenOption.CREATE_NEW);
+                        LOG.info("PulsePatch saved publisher for {} SHA-256 {}",source,Release.hex(pin.getEncoded()));
                     }
                     return wrap(transport,compare(listing));
                 }
@@ -259,6 +286,7 @@ final class LoginClient {
                 pipe.writeLong(ProcessHandle.current().pid());
                 pipe.writeUTF(batch);
                 pipe.writeUTF(Release.hex(pin.getEncoded()));
+                pipe.writeUTF(trustId);
                 byte[] signer=catalogSigner.getEncoded();
                 pipe.writeInt(signer.length);
                 pipe.write(signer);

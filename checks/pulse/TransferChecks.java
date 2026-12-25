@@ -32,11 +32,18 @@ public final class TransferChecks {
         try{
             check(TransferSettings.enabled(dir,warnings::add),"default");
             check(Files.readString(path).contains("encryptedModTransfer=true"),"created file");
+            check(TransferSettings.load(dir,warnings::add).requireKey,"strict default");
+            Files.writeString(path,"encryptedModTransfer=true\n",UTF_8);
+            check(TransferSettings.load(dir,warnings::add).requireKey,"legacy strict");
+            Files.writeString(path,"encryptedModTransfer=true\nrequirePreinstalledKey=false\n",UTF_8);
+            TransferSettings automatic=TransferSettings.load(dir,warnings::add);
+            check(automatic.transfer&&!automatic.requireKey,"first use");
             String off="\uFEFF# example\n encryptedModTransfer = false\n";
             Files.writeString(path,off,UTF_8);
             check(!TransferSettings.enabled(dir,warnings::add)&&warnings.isEmpty(),"disabled");
             check(Files.readString(path).equals(off),"preserve user file");
             for(String invalid:List.of("","transfer=true","encryptedModTransfer=no",
+                    "encryptedModTransfer=true\nrequirePreinstalledKey=false\nrequirePreinstalledKey=true",
                     "encryptedModTransfer=false\nencryptedModTransfer=true")){
                 warnings.clear();Files.writeString(path,invalid,UTF_8);
                 check(!TransferSettings.enabled(dir,warnings::add)&&warnings.size()==1,"invalid configuration");

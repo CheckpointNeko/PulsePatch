@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1, "id": "pulsepatch", "version": "1.2.0",
   "name": "PulsePatch Server", "description": "Signed, encrypted in-memory datapack and game rule updates.",
-  "custom": {"pulsepatch:revision":"transfer-settings"},
+  "custom": {"pulsepatch:revision":"first-use-trust"},
   "environment": "server",
   "entrypoints": { "server": ["pulse.PulseServer"] },
   "mixins": ["pulsepatch.mixins.json"],
