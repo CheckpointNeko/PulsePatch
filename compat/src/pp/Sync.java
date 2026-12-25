@@ -7,10 +7,13 @@ import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.*;
 import javax.net.ssl.*;
+import pulse.review.Consent;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static pp.Setup.*;
 
 public final class Sync {
+    private static final Consent consent=new Consent(Names.CONNECTION.equals("net.minecraft.class_2535")
+            ?Consent.INTERMEDIARY:Names.LITERAL.equals("m_237113_")?Consent.SRG:Consent.NAMED);
     static boolean pending;
     static final class Entry {
         String version;int size;Install.Change change;
@@ -53,6 +56,7 @@ public final class Sync {
             Set<String> ambiguous=new TreeSet<>();
             Map<String,Mods.FileMod> local=Mods.scan(ambiguous);
             List<Entry> want=new ArrayList<>();long total=0;
+            List<Consent.Mod> review=new ArrayList<>();
             Set<String> ids=new HashSet<>();
             for(int i=0;i<count;i++){
                 Entry e=new Entry();Install.Change c=new Install.Change();e.change=c;
@@ -66,12 +70,22 @@ public final class Sync {
                     "（本机 "+(old==null?"-":old.version)+"，服务器 "+e.version+"）。请检查版本、后缀或安装位置");
                 log(c.id+" "+(old==null?"missing":old.version)+" -> "+e.version);
                 c.name=old==null?"":old.path.getFileName().toString();c.oldHash=old==null?"":digest(old.path);
+                review.add(new Consent.Mod(c.id,old==null?"":old.version,e.version,e.size,c.hash,c.oldHash));
                 want.add(e);total+=e.size;
             }
             log("Compared "+count+"; downloads "+want.size());
             if(want.isEmpty()){out.writeUTF("");out.flush();return 0;}
+            check(total<=4L*LIMIT,"Batch size");
+            try{
+                consent.review(Consent.endpoint(remote),WIRE+initialTrust,review,true,active);
+            }catch(IOException refused){
+                try{out.writeUTF("");out.flush();}catch(IOException ignored){}
+                throw refused;
+            }
+            check(active.getAsBoolean()&&initialTrust.equals(digest(conf)),"Connection or trust changed");
+            log("Player approved "+want.size()+" files");
             Path root=Files.createDirectories(ROOT.resolve("pulsepatch-port-updates"));
-            check(Files.isDirectory(root,NOFOLLOW_LINKS)&&total<=4L*LIMIT&&Files.getFileStore(root).getUsableSpace()>total+8388608,"Batch size / free space");
+            check(Files.isDirectory(root,NOFOLLOW_LINKS)&&Files.getFileStore(root).getUsableSpace()>total+8388608,"Free space");
             Path dir=Files.createDirectory(root.resolve(UUID.randomUUID().toString()));
             List<Install.Change> changes=new ArrayList<>();
             boolean ready=false;

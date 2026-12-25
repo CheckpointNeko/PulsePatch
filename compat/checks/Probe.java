@@ -27,7 +27,8 @@ public final class Probe {
     }
     static String run(Path home,boolean success)throws Exception{
         Path logFile=Files.createTempFile(home,"sync-",".log");
-        Process p=new ProcessBuilder(tool("java"),"-cp",System.getProperty("java.class.path"),"pp.Sync","127.0.0.1","25565")
+        Process p=new ProcessBuilder(tool("java"),"-Dfixture.answer="+(success?"approve":"reject"),
+                "-cp",System.getProperty("java.class.path"),"pp.Sync","127.0.0.1","25565")
                 .directory(home.toFile()).redirectErrorStream(true).redirectOutput(logFile.toFile()).start();
         if(!p.waitFor(90,TimeUnit.SECONDS)){p.destroyForcibly();throw new IOException("Probe timeout");}
         String log=new String(Files.readAllBytes(logFile),UTF_8);
@@ -75,6 +76,9 @@ public final class Probe {
         bad=read(invite);bad.setProperty("certificate","bad");save(bad,config);
         run(client,false);expect(digest(old).equals(oldHash),"invalid certificate rejected");
         Files.copy(invite,config,StandardCopyOption.REPLACE_EXISTING);
+        String refusal=run(client,false);
+        expect(refusal.contains("FIXTURE REJECT")&&Files.notExists(client.resolve("pulsepatch-port-updates"))&&digest(old).equals(oldHash)
+                &&digest(other).equals(otherHash),"decline before staging");
         expect(run(client,true).contains("Files staged 2"),"TLS update and missing file");
         Path fresh=mods.resolve("pulse-older-"+digest(src).substring(0,16)+".jar");
         Path fresh2=mods.resolve("pulse-absent-"+digest(missing).substring(0,16)+".jar");

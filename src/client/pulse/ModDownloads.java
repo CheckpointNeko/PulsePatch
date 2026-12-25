@@ -13,6 +13,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.slf4j.*;
+import pulse.review.Consent;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.*;
 import static pulse.Distribution.*;
 import static pulse.ModWire.*;
@@ -27,6 +28,7 @@ final class ModDownloads {
     private final Path dir=FabricLoader.getInstance().getGameDir().resolve("pulsepatch-downloads");
     private final SecureRandom random=new SecureRandom();
     private Download active;
+    private volatile Object reviewing;
     private int total=-1, missing, delay;
 
     ModDownloads(PublicKey pin) {this.pin=pin;}
@@ -57,7 +59,7 @@ final class ModDownloads {
         if (player!=null) player.sendSystemMessage(Component.literal("[模组] "+msg).withColor(color));
     }
     private void compare(Listing listing) {
-        boolean interrupted=active!=null || !queue.isEmpty();
+        boolean interrupted=reviewing!=null || active!=null || !queue.isEmpty();
         clear(true);
         if (interrupted) say("服务器刷新了清单，请重新选择下载项",0xFFCC80);
         diff.clear();
@@ -100,18 +102,48 @@ final class ModDownloads {
         return 1;
     }
     private int fetch(String id) {
+        if (reviewing!=null) {say("请先在游戏内确认，或用 /patchmods cancel 取消",0xFFCC80);return 0;}
         if (active!=null || !queue.isEmpty()) {say("正在下载，可用 /patchmods cancel 取消",0xFFCC80);return 0;}
         if (server==null || !ClientPlayNetworking.canSend(Pull.TYPE)) {say("缺少可信分发证书或服务器未开放下载",0xFF9987);return 0;}
+        var mc=Minecraft.getInstance();
+        var connection=mc.getConnection();
+        if(connection==null)return 0;
+        var chosen=new ArrayList<Item>();
+        var review=new ArrayList<Consent.Mod>();
         long bytes=0;
         for (var e:diff.values()) {
             if (!e.fetchable() || (id==null ? e.older() : !id.equals(e.item().id()))) continue;
-            bytes+=e.item().size();
-            queue.addLast(e.item());
+            var item=e.item();
+            bytes+=item.size();
+            chosen.add(item);
+            review.add(new Consent.Mod(item.id(),e.installed(),item.version(),item.size(),item.hash(),""));
         }
-        if (bytes>512L*1024*1024) {queue.clear();say("本批超过 512 MiB，请分项下载",0xFFCC80);return 0;}
-        if (queue.isEmpty()) {say("没有可获取的匹配项。批量下载跳过本地较新的版本。",0xFFCC80);return 0;}
-        say(String.format(Locale.ROOT,"准备下载 %d 项，共 %.2f MiB",queue.size(),bytes/1048576.0),0x8BC4FF);
-        delay=1;
+        if (bytes>512L*1024*1024) {say("本批超过 512 MiB，请分项下载",0xFFCC80);return 0;}
+        if (chosen.isEmpty()) {say("没有可获取的匹配项。批量下载跳过本地较新的版本。",0xFFCC80);return 0;}
+        say("请在游戏内确认下载，仅保存文件。",0x8BC4FF);
+        String source=Consent.endpoint(connection.getConnection().getRemoteAddress());
+        var key=server;
+        Object token=new Object();
+        reviewing=token;
+        Thread.ofPlatform().daemon().name("PulsePatch manual review").start(()->{
+            try {
+                new Consent(Consent.NAMED).review(source,Release.hex(key.getEncoded()),review,false,
+                        ()->reviewing==token && connection.isAcceptingMessages());
+                mc.execute(()->{
+                    if(reviewing!=token)return;
+                    reviewing=null;
+                    if(mc.getConnection()!=connection||!connection.isAcceptingMessages()||key!=server)return;
+                    queue.addAll(chosen);
+                    delay=1;
+                });
+            } catch(Exception failure) {
+                mc.execute(()->{
+                    if(reviewing!=token)return;
+                    reviewing=null;
+                    say(Objects.toString(failure.getMessage(),"未确认下载"),0xFFCC80);
+                });
+            }
+        });
         return 1;
     }
 
@@ -190,6 +222,7 @@ final class ModDownloads {
         say("下载中止，未安装文件。"+Objects.toString(e.getMessage(),"请检查日志"),0xFF9987);
     }
     private void clear(boolean notify) {
+        reviewing=null;
         queue.clear();
         var d=active;
         active=null;

@@ -44,7 +44,7 @@ public final class Build {
                 cp.add(jar.toString());
             }
         }
-        build("client","common","net","client");
+        build("client","common","net","client","consent");
         build("server","common","net","core","server");
         build("publisher","common","core","tool");
         System.out.println("Ready in dist/");

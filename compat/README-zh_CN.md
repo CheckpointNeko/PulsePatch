@@ -1,6 +1,14 @@
 # PulsePatch 多版本预览版 1.3.0-alpha.1
 
-**同版本修订**　请在两端替换原 1.3.0-alpha.1 JAR，沿用原 TLS 配置。修订包内 pp/target.properties 的 revision 为 version-check-2。
+**同版本更新**　请在两端替换原 1.3.0-alpha.1 JAR，沿用原 TLS 配置。新包内 pp/target.properties 的 revision 为 `download-consent`。只有更新了客户端，玩家才会看到游戏内确认页。
+
+## 由玩家决定是否下载
+
+所有 Fabric 和 NeoForge 客户端在请求模组文件之前，都会在 Minecraft 内显示本批清单。没有需要下载的文件时照常登录。请核对实际连接的 IP、端口、模组 ID、版本和大小。可用“文件详情”查看完整 SHA-256。部分旧界面不提供额外按钮时，按“下一页”逐页核对。
+
+“继续确认”会显示风险提示。**模组能在本机执行代码，加密和校验无法保证模组没有病毒。** 只有选择“我信任来源，同意安装”才会下载这一批文件。按 Esc、拒绝、超时或游戏界面不可用都会阻止下载。独立运行同步类也无法跳过确认。
+
+阅读超过约 10 秒时会暂停登录，清单最多保留 5 分钟。同意后请在 2 分钟内重连同一服务器。一次许可只对同一游戏进程、连接地址、信任配置和完全匹配的本批文件有效。授权不会写入配置文件。
 
 适用于独立服务器与客户端。**同一服务器的双端使用同一个预览 JAR，游戏版本、加载器都要一致。** 支持范围按 [Fabric Meta](https://meta.fabricmc.net/v2/versions/game) 和 [NeoForge Maven](https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml) 选取正式游戏版本。NeoForge 1.20.1 采用早期 47.1.106 分支，[官方指南](https://docs.neoforged.net/user/docs/) 更推荐 1.20.2 及以上版本。部分游戏版本只有测试版加载器。
 
@@ -24,7 +32,7 @@ java -jar mods/pulsepatch-1.3.0-alpha.1-neoforge-26.4.1.jar init 127.0.0.1 25565
 4. 查看服务端 `config/pulsepatch-port/required-mods.txt`。默认星号选择 mods 根目录有对应元数据的独立 JAR。Fabric 会排除声明为单端的文件，NeoForge 元数据无法可靠标明服务端专用文件。**正式分发前建议去掉星号，改成每行一个允许分发的模组 ID。** 也可以用减号排除，例如 `-private_mod`。客户端不会上传完整模组列表。只提供有权再分发的文件。
 5. 启动服务端。检查控制台有 `TLS listening` 和正确的地址。下载端口绑定 server.properties 中的 server-ip，留空会监听所有可用接口。外网使用时需要配置额外的 TCP 端口。只在本机测试时，server-ip 应为 127.0.0.1。不要把临时离线测试服开放到公网。
 6. 通过可信渠道只给获准玩家发送 `config/pulsepatch-port/client-invite.properties`。玩家核实来源后复制为客户端的 **`config/pulsepatch-port/client.properties`**。不要给玩家 host.p12 和 host.properties。邀请文件含有公用访问凭据、固定证书、地址和端口，任何持有者都可下载清单内的文件。不要公开上传邀请文件。服务器被信任后可以提供可执行代码，固定证书只能验证来源，无法判断代码是否安全。
-7. 点击加入服务器。对配置匹配的目标，客户端在发送登录请求前核对目录。无差异就继续登录，遇到缺失或可更新的模组就使用 TLS 1.2 或 1.3 自动下载。已验证的文件会暂存，客户端显示断开连接提示。完全退出游戏，等 `pulsepatch-port-updates/<批次>/installed.txt` 出现后再启动。安装器校验原件与新件，整批替换后删除已确认的旧文件。出错时先查看同目录的 install.log，保留恢复文件。
+7. 点击加入服务器。对配置匹配的目标，客户端在发送登录请求前核对目录。无差异就继续登录，缺失或可更新的模组经玩家确认后通过 TLS 1.2 或 1.3 下载。已验证的文件会暂存，客户端显示断开连接提示。完全退出游戏，等 `pulsepatch-port-updates/<批次>/installed.txt` 出现后再启动。安装器校验原件与新件，整批替换后删除已确认的旧文件。出错时先查看同目录的 install.log，保留恢复文件。
 8. 新增或更新服务端 JAR 时停服替换再启动。只改清单时在服务端控制台执行 `hotpatch mods`，检查生成的 mod-report.txt。密钥丢失、证书 825 天到期或邀请泄露时，应停服、隔离旧凭据、重新初始化并私下更换玩家的邀请。
 
 ### 同步边界
@@ -52,7 +60,8 @@ java -jar mods/pulsepatch-1.3.0-alpha.1-neoforge-26.4.1.jar init 127.0.0.1 25565
 | Fabric 1.14、1.21.1、26.4.1 | 独立服务端实际启动、TLS 监听、数据包加载、规则从 false 到 true 再回滚为 false |
 | NeoForge 1.20.1（47.1.106）与 26.4.1（26.4.1.5-beta） | 独立服务端实际启动、TLS 监听、数据包与规则更新、回滚 |
 | Fabric 26.1.2 | 真实游戏客户端连接本地测试服，登录前以 TLS 1.3 下载两个缺失样例，退出安装，重启核对一致并进服 |
-| 同版本修订回归 | Fabric 1.14、26.1.2 和 NeoForge 1.20.1、1.21.1、26.1.2，跨 Java 8、17、21、25。每组 14 项，含重复 ID、前导零、带后缀版本升级、拒绝降级、TLS 和安装校验。NeoForge 图形客户端尚未联机实测 |
+| 游戏内确认 | Fabric 26.1.2 真实双端验证 Esc 拒绝、查看文件详情、确认后下载、退出安装、清单一致直接进服、延迟确认后重新连接 |
+| 隔离回归 | Fabric 1.14、26.1.2 和 NeoForge 1.20.1、1.21.1、26.1.2、26.4.1，跨 Java 8、17、21、25。用模拟界面和真实 TLS 传输验证每组 15 项，包括拒绝时不暂存、重复 ID、日期版本升级、拒绝降级和安装校验。NeoForge 图形客户端尚未联机实测 |
 | 大批量传输 | Fabric 26.1.2 独立进程通过 TLS 1.3 核对 188 项，下载、校验并安装 187 个缺失文件，重连缺失 0 项。未启动整批第三方模组。另用 Fabric 1.14 和 26.4.1 实服验证重复 ID 正确选择已加载文件 |
 
 其余组合只完成构建和文件检查。没有公网、大型整合包和并发压力测试。版本清单来自 [Fabric Meta](https://meta.fabricmc.net/v2/versions/game)、[NeoForge 发布目录](https://maven.neoforged.net/releases/net/neoforged/neoforge/) 和 [1.20.1 旧版目录](https://maven.neoforged.net/releases/net/neoforged/forge/)。NeoForge 从 20.2 后期起可在 TOML 里声明 [Mixin 配置](https://neoforged.net/news/20.3release/)。
@@ -61,4 +70,4 @@ java -jar mods/pulsepatch-1.3.0-alpha.1-neoforge-26.4.1.jar init 127.0.0.1 25565
 
 在仓库根目录使用 JDK 25 执行 `java compat/Matrix.java`，可选的第一个参数为已缓存依赖的目录。依赖校验值来自 dependencies.lock 与 compat/extra.lock。产物在 dist/preview，源码的 compat/versions.csv 为构建输入。运行 `java compat/checks/VerifyMatrix.java` 检查 75 个 JAR 的摘要、元数据、字节码、资源清单和命令行入口。
 
-要运行独立进程测试，先将 compat/checks/Probe.java 用 javac --release 8 编译到单独目录。编译和运行的类路径均需包含一个目标 JAR 和 Gson。使用绝对类路径切换到全新的空白测试目录，运行 `java -cp <编译目录和两个JAR的绝对类路径> pp.Probe 45510`，也可选择其他本机空闲端口。不要把测试密钥提交到仓库。
+独立进程测试使用模拟游戏界面。在源码根目录用 JDK 25 运行 `java compat/checks/ScreenFixtures.java build/fixture named`。末尾参数按测试目标选择，旧 Fabric 1.14 使用 `intermediary`，NeoForge 1.20.1 使用 `srg`，使用 Gui.screen() 的新版本如 26.4.1 使用 `gui`。每次用全新的编译目录。将 compat/checks/Probe.java 用 javac --release 8 编译到同一目录。编译和运行的类路径均需包含一个目标 JAR 和 Gson。切换到全新的空白测试目录，运行 `java -cp <编译目录和两个JAR的绝对类路径> pp.Probe 45510`，也可选择其他本机空闲端口。测试类只用于独立测试，勿加入游戏实例。不要把测试密钥提交到仓库。

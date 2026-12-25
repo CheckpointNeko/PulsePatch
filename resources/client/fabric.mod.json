@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1, "id": "pulsepatch", "version": "1.2.0",
   "mixins": ["pulsepatch.client.mixins.json"],
-  "name": "PulsePatch Client", "description": "Pre-join mod sync, Fabric version verification and patch notices.",
-  "custom": {"pulsepatch:revision":"fabric-version-check"},
+  "name": "PulsePatch Client", "description": "Review and approve server mods before downloading. Includes signed patch notices.",
+  "custom": {"pulsepatch:revision":"download-consent"},
   "environment": "client",
   "entrypoints": { "client": ["pulse.PulseClient"] },
   "depends": {"minecraft":"26.1.2", "java":">=25", "fabricloader":">=0.20.1", "fabric-api":">=0.155.3"}

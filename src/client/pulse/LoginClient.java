@@ -16,6 +16,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import org.slf4j.*;
 import pulse.mixin.LoginAccess;
+import pulse.review.Consent;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static pulse.AfterExit.*;
@@ -27,6 +28,7 @@ final class LoginClient {
     private static final Logger LOG=LoggerFactory.getLogger("PulsePatch");
     private final FabricLoader loader=FabricLoader.getInstance();
     private final PublicKey pin;
+    private final Consent consent=new Consent(Consent.NAMED);
     private final Map<ClientHandshakePacketListenerImpl,Attempt> sessions=new ConcurrentHashMap<>();
     private final ExecutorService io=Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("PulsePatch download").factory());
     private boolean pending;
@@ -176,6 +178,21 @@ final class LoginClient {
                 return packet(STOP);
             }
             if(changes.isEmpty()){show("模组核对通过，正在连接…");return packet(READY);}
+            show("请核对服务器模组…");
+            var review=changes.stream().map(c->new Consent.Mod(c.item().id(),c.oldVersion(),c.item().version(),
+                    c.item().size(),c.item().hash(),c.oldHash())).toList();
+            String source=Consent.endpoint(access.pulsepatch$connection().getRemoteAddress());
+            String identity=Release.hex(pin.getEncoded())+Release.hex(serverCertificate)+Release.hex(catalogSigner.getEncoded());
+            try {
+                consent.review(source,identity,review,true,
+                        ()->!cancelled&&handler.isAcceptingMessages());
+            } catch(IOException refused) {
+                LOG.info("PulsePatch LOGIN | review stopped: {}",refused.getMessage());
+                disconnect(refused.getMessage());
+                return packet(STOP);
+            }
+            require(!cancelled&&handler.isAcceptingMessages(),"已取消更新");
+            LOG.info("PulsePatch LOGIN | player approved {} files",review.size());
             Path root=home.resolve("pulsepatch-updates");
             Files.createDirectories(root);
             stage=Files.createDirectory(dir(root).resolve(batch));

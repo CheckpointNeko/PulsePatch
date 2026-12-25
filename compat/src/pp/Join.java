@@ -15,7 +15,7 @@ public final class Join extends ChannelOutboundHandlerAdapter {
     @Override public void write(ChannelHandlerContext ctx,Object msg,ChannelPromise promise){
         if(!msg.getClass().getName().equals(Names.HELLO)){ctx.write(msg,promise);return;}
         InetSocketAddress address=(InetSocketAddress)ctx.channel().remoteAddress();
-        log("Checking before login "+address);
+        log("Checking before login "+pulse.review.Consent.endpoint(address));
         worker("preflight",()->{
             String reason=null;
             try{
