@@ -79,6 +79,8 @@ final class ModService {
 
     private void rebuild() throws Exception {
         var settings=TransferSettings.load(dir,warning->LOG.warn("{}",warning));
+        LoginHost.upload.configure(settings.uploadKiBps);
+        LOG.info("PulsePatch uploadLimitKiBps={} (shared, 0=unlimited)",settings.uploadKiBps);
         if(!settings.transfer){
             // Publish an empty snapshot before doing any scanning. Existing login sessions
             // invalidate their snapshot, queued PLAY requests cannot start new streams.
@@ -210,6 +212,8 @@ final class ModService {
         final SecretKey key;
         final InputStream in;
         int remaining, next, limit=WINDOW, waiting;
+        long due;
+        boolean reserved;
         Stream(Pull req,FileItem offer,PrivateKey exchange) throws Exception {
             token=req.token();
             key=Distribution.key(exchange,decode(req.pub()),salt,offer.item());
@@ -221,6 +225,9 @@ final class ModService {
             waiting=0;
             for (int j=0;j<2 && remaining>0 && next<limit;j++) {
                 int length=Math.min(remaining,BLOCK);
+                if(!reserved){due=LoginHost.upload.reserve(length);reserved=true;}
+                if(System.nanoTime()-due<0)return true;
+                reserved=false;
                 byte[] plain=in.readNBytes(length);
                 if (plain.length!=length) throw new EOFException();
                 byte[] sealed=block(Cipher.ENCRYPT_MODE,key,next,plain);

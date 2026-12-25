@@ -18,6 +18,7 @@ import static pulse.PulseServer.LOG;
 
 /** One outstanding request per connection. Fabric's synchronizer holds the login until READY. */
 public final class LoginHost {
+    static final pulse.config.UploadLimiter upload=new pulse.config.UploadLimiter();
     public interface Access {
         Connection pulsepatch$connection();
         GameProfile pulsepatch$profile();
@@ -60,7 +61,7 @@ public final class LoginHost {
         });
         ServerLoginConnectionEvents.DISCONNECT.register((h,mc)->{
             Session s=sessions.remove(h);
-            if(s!=null) s.finish();
+            if(s!=null) tasks.submit(s::finish);
         });
         ServerLoginNetworking.registerGlobalReceiver(CHANNEL,(mc,h,understood,input,sync,sender)->{
             Session s=sessions.get(h);
@@ -84,6 +85,7 @@ public final class LoginHost {
         final Catalog snapshot;
         final CompletableFuture<Void> gate=new CompletableFuture<>();
         final long started=System.nanoTime();
+        long pacing;
         volatile long last=started;
         volatile boolean sending;
         final Set<String> requested=new HashSet<>();
@@ -98,7 +100,7 @@ public final class LoginHost {
         }
         boolean fresh() {
             long now=System.nanoTime();
-            return now-started<900_000_000_000L && now-last<25_000_000_000L;
+            return now-started-pacing<900_000_000_000L && now-last<25_000_000_000L;
         }
         synchronized void receive(FriendlyByteBuf in) throws Exception {
             if(gate.isDone() || !h.isAcceptingMessages()) return;
@@ -145,6 +147,11 @@ public final class LoginHost {
                 LOG.info("PulsePatch LOGIN | sending {} {} bytes",id,remaining);
             } else if(action!=NEXT || remaining==0 || in.readInt()!=index) throw new IOException("sequence");
             int length=Math.min(CHUNK,remaining);
+            long before=System.nanoTime();
+            upload.await(length);
+            pacing+=System.nanoTime()-before;
+            if(!h.isAcceptingMessages())return;
+            if(current!=snapshot){stop("清单已变化，请重新连接");return;}
             byte[] data=source.readNBytes(length);
             if (data.length!=length) throw new EOFException();
             var out=packet(DATA);

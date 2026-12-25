@@ -1,6 +1,6 @@
 # PulsePatch 多版本预览版 1.3.0-alpha.1
 
-**同版本更新**　请在两端替换原 1.3.0-alpha.1 JAR，沿用原 TLS 配置。新包内 pp/target.properties 的 revision 为 `first-use-trust`。服务端提供传输开关，客户端保留本地较新的模组。
+**同版本更新**　请在两端替换原 1.3.0-alpha.1 JAR，沿用原 TLS 配置。新包内 pp/target.properties 的 revision 为 `upload-limit`。服务端提供传输开关，客户端保留本地较新的模组。
 
 ## 服务端传输开关
 
@@ -44,6 +44,18 @@ java -jar mods/pulsepatch-1.3.0-alpha.1-neoforge-26.4.1.jar init 127.0.0.1 25565
 6. 免邀请模式可跳过本步。默认模式下，通过可信渠道只给获准玩家发送 `config/pulsepatch-port/client-invite.properties`。玩家核实来源后复制为客户端的 **`config/pulsepatch-port/client.properties`**。不要给玩家 host.p12 和 host.properties。邀请文件含有公用访问凭据、固定证书、地址和端口，任何持有者都可下载清单内的文件。不要公开上传邀请文件。服务器被信任后可以提供可执行代码，固定证书只能验证来源，无法判断代码是否安全。
 7. 点击加入服务器。对配置匹配的目标，客户端在发送登录请求前核对目录。无差异就继续登录，缺失或可更新的模组经玩家确认后通过 TLS 1.2 或 1.3 下载。已验证的文件会暂存，客户端显示断开连接提示。完全退出游戏，等 `pulsepatch-port-updates/<批次>/installed.txt` 出现后再启动。安装器校验原件与新件，整批替换后删除已确认的旧文件。出错时先查看同目录的 install.log，保留恢复文件。
 8. 新增或更新服务端 JAR 时停服替换再启动。只改清单时在服务端控制台执行 `hotpatch mods`，检查生成的 mod-report.txt。密钥丢失、证书 825 天到期或邀请泄露时，应停服、隔离旧凭据、重新初始化并私下更换玩家的邀请。
+
+## 限制模组上传速度
+
+在服务端的 `transfer.properties` 中添加或修改以下一行。稳定版文件位于 `config/pulsepatch/`，预览版位于 `config/pulsepatch-port/`。
+
+```properties
+uploadLimitKiBps=2048
+```
+
+所有玩家共享 2 MiB/s（约 16.8 Mbps）。可选 256 至 1048576 的整数，单位 KiB/s。设为 `0` 或省略此项时不限速。配置错误或重复会暂停分发。更新服务端 JAR 后先重启。以后修改配置可在控制台执行 `hotpatch mods`，请尽量在无人下载时重载，刷新清单会中断正在下载的批次。
+
+限速按模组文件字节计算，涵盖进服下载和稳定版的游戏内手动下载。分块发送会有短时峰值，协议开销、清单和正常游戏流量另计。请给游戏留出上行带宽。多名玩家同时下载大包时耗时增加，预览版还可能受游戏或代理登录超时限制。
 
 ### 免预装公钥或邀请文件
 

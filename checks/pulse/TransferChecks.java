@@ -38,11 +38,39 @@ public final class TransferChecks {
             Files.writeString(path,"encryptedModTransfer=true\nrequirePreinstalledKey=false\n",UTF_8);
             TransferSettings automatic=TransferSettings.load(dir,warnings::add);
             check(automatic.transfer&&!automatic.requireKey,"first use");
+            check(automatic.uploadKiBps==0,"legacy unlimited");
+            for(int speed:new int[]{0,256,2048,1048576}){
+                Files.writeString(path,"encryptedModTransfer=true\nuploadLimitKiBps="+speed,UTF_8);
+                TransferSettings loaded=TransferSettings.load(dir,warnings::add);
+                check(loaded.transfer&&loaded.uploadKiBps==speed,"valid rate "+speed);
+            }
+            pulse.config.UploadLimiter limiter=new pulse.config.UploadLimiter();
+            limiter.configure(512);
+            long start=System.nanoTime();
+            try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()){
+                var tasks=new ArrayList<java.util.concurrent.Future<Void>>();
+                for(int i=0;i<4;i++)tasks.add(pool.submit(()->{
+                    for(int j=0;j<4;j++)limiter.await(32768);
+                    return null;
+                }));
+                for(var task:tasks)task.get();
+            }
+            long elapsed=System.nanoTime()-start;
+            check(elapsed>=1_000_000_000L&&elapsed<4_000_000_000L,"aggregate pacing");
+            System.out.println("Four streams, 512 KiB total at 512 KiB/s: "+elapsed/1_000_000+" ms");
+            long due=limiter.reserve(524288);
+            check(limiter.reserve(49152)-due==93_750_000L,"manual and login share budget");
+            limiter.configure(0);
+            check(limiter.reserve(524288)<=System.nanoTime(),"unlimited clears queue");
             String off="\uFEFF# example\n encryptedModTransfer = false\n";
             Files.writeString(path,off,UTF_8);
             check(!TransferSettings.enabled(dir,warnings::add)&&warnings.isEmpty(),"disabled");
             check(Files.readString(path).equals(off),"preserve user file");
             for(String invalid:List.of("","transfer=true","encryptedModTransfer=no",
+                    "encryptedModTransfer=true\nuploadLimitKiBps=-1",
+                    "encryptedModTransfer=true\nuploadLimitKiBps=255",
+                    "encryptedModTransfer=true\nuploadLimitKiBps=1048577",
+                    "encryptedModTransfer=true\nuploadLimitKiBps=256\nuploadLimitKiBps=0",
                     "encryptedModTransfer=true\nrequirePreinstalledKey=false\nrequirePreinstalledKey=true",
                     "encryptedModTransfer=false\nencryptedModTransfer=true")){
                 warnings.clear();Files.writeString(path,invalid,UTF_8);

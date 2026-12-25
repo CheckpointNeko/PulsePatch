@@ -11,6 +11,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static pp.Setup.*;
 
 public final class Host {
+    static final pulse.config.UploadLimiter upload=new pulse.config.UploadLimiter();
     static final Semaphore slots=new Semaphore(6);
     static SSLServerSocket listener;
     static volatile byte[] announcement;
@@ -26,6 +27,8 @@ public final class Host {
     static volatile Map<String,Offer> current=Collections.emptyMap();
     static synchronized void refresh()throws Exception{
         TransferSettings settings=TransferSettings.load(CONFIG,Setup::log);
+        upload.configure(settings.uploadKiBps);
+        log("uploadLimitKiBps="+settings.uploadKiBps+" (shared, 0=unlimited)");
         open=false;
         if(!settings.transfer){
             // Keep the authenticated endpoint available for installed clients, including
@@ -125,6 +128,8 @@ public final class Host {
                             for(int left=o.size;left>0;){
                                 check(snapshot==current,"Catalog changed while sending");
                                 int n=data.read(b,0,Math.min(b.length,left));check(n>0,"Short file");
+                                upload.await(n);
+                                check(snapshot==current&&(!guest||open),"Distribution changed");
                                 out.write(b,0,n);left-=n;
                             }
                         }

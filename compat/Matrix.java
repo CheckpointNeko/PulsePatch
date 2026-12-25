@@ -89,7 +89,7 @@ class Matrix {
                 {"required":true,"minVersion":"0.8","package":"pp.hooks","compatibilityLevel":"JAVA_8",
                  "mixins":["ServerHook","JoinHook"],"injectors":{"defaultRequire":1}}
                 """);
-            entry(out,"pp/target.properties","loader="+loader+"\nmc="+mc+"\nref="+ref+"\njava="+java+"\nrevision=first-use-trust\n");
+            entry(out,"pp/target.properties","loader="+loader+"\nmc="+mc+"\nref="+ref+"\njava="+java+"\nrevision=upload-limit\n");
             try(var paths=Files.walk(classes)){
                 for(Path p:paths.filter(p->p.toString().endsWith(".class")).sorted().toList())
                     entry(out,classes.relativize(p).toString().replace('\\','/'),Files.readAllBytes(p));
