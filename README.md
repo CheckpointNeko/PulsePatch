@@ -2,7 +2,16 @@
 
 PulsePatch 在进入 Minecraft Java 服务器前核对模组。**玩家在游戏内查看清单并确认后，才会从服务器加密下载本批模组。** 退出游戏后自动安装，整批校验通过后删除对应旧版。服主也可以在线更新数据包和玩法规则，必要时回滚。
 
-**同版本更新，请重新下载。** v1.2.0 只需替换客户端。v1.3.0-alpha.1 的 50 个 Fabric 和 25 个 NeoForge 构建均包含游戏内确认页，建议两端一起换新。旧客户端仍沿用原有下载逻辑。新构建标记为 `download-consent`，可用发行页的 SHA-256 清单核对。
+**同版本更新，请重新下载两端的 JAR。** v1.2.0 稳定版和 v1.3.0-alpha.1 的 75 个预览构建都支持服务端传输开关。新客户端跳过版本明确高于服务端的模组，保留本机文件，继续处理其他缺失项和更新项。新构建标记为 `transfer-settings`，可用发行页的 SHA-256 清单核对。
+
+### 服务端如何暂停模组传输
+
+| 版本 | 服务端首次运行后生成的配置文件 |
+| --- | --- |
+| 1.2.0 | `config/pulsepatch/transfer.properties` |
+| 1.3.0-alpha.1 | `config/pulsepatch-port/transfer.properties` |
+
+默认 `encryptedModTransfer=true`。改为 `encryptedModTransfer=false` 后，在服务端控制台执行 `hotpatch mods` 或重启服务端。关闭时 PulsePatch 暂停分发模组，不会明文发送 JAR，也不会因为缺少模组中断登录。数据包和玩法规则照常更新。其他模组或加载器仍可能要求客户端先安装依赖。
 
 ### 玩家如何选择
 
@@ -69,6 +78,7 @@ java -cp dist/publisher.jar Verify.java
 | `src/core` | 玩法补丁封装格式 |
 | `src/client` | 登录检查、下载、退出后安装、公告界面 |
 | `src/consent` | 两条版本线共用的游戏内确认页和单次授权检查 |
+| `src/settings` | 两条版本线共用的服务端传输开关 |
 | `src/server` | 登录查询、签名分发、玩法热更新与回滚 |
 | `src/tool` | 离线发布工具 |
 | `resources` | Fabric 元数据和 Mixin 配置 |

@@ -132,11 +132,18 @@ final class LoginClient {
         }
         FriendlyByteBuf compare(ModWire.Listing list) throws Exception {
             List<String> manual=new ArrayList<>();
-            int missing=0,different=0;
+            int missing=0,different=0,newer=0;
             for(Item item:list.items()){
                 String id=item.id();
                 var mod=loader.getModContainer(id).orElse(null);
                 if(mod!=null && mod.getMetadata().getVersion().getFriendlyString().equals(item.version())) continue;
+                if(mod!=null && mod.getMetadata().getId().equals(id) &&
+                        ClientVersions.newer(mod.getMetadata().getVersion(),item.version())){
+                    newer++;
+                    LOG.info("PulsePatch LOGIN | skip newer {} local={} server={}",id,
+                            mod.getMetadata().getVersion().getFriendlyString(),item.version());
+                    continue;
+                }
                 if(mod==null)missing++; else different++;
                 String line=id+"  "+(mod==null ? "缺少" : mod.getMetadata().getVersion().getFriendlyString())+" → "+item.version();
                 LOG.info("PulsePatch LOGIN | {}",line);
@@ -168,8 +175,8 @@ final class LoginClient {
                 require(expected<=MAX_BATCH,"本批超过 512 MiB，请服主拆分更新");
                 changes.add(new Change(item,old,ver,oldHash));
             }
-            LOG.info("PulsePatch LOGIN | compared={} missing={} different={} channel={} selected={}",
-                    list.items().size(),missing,different,transport==null?"compare-only":"AES-256-GCM",changes.size());
+            LOG.info("PulsePatch LOGIN | compared={} missing={} different={} channel={} selected={} skippedNewer={}",
+                    list.items().size(),missing,different,transport==null?"compare-only":"AES-256-GCM",changes.size(),newer);
             if(!manual.isEmpty()) {
                 LOG.warn("PulsePatch manual items {}",manual);
                 String detail=String.join("\n",manual.subList(0,Math.min(4,manual.size())));

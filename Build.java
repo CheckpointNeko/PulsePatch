@@ -45,7 +45,7 @@ public final class Build {
             }
         }
         build("client","common","net","client","consent");
-        build("server","common","net","core","server");
+        build("server","common","net","core","server","settings");
         build("publisher","common","core","tool");
         System.out.println("Ready in dist/");
     }

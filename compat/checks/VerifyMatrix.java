@@ -26,7 +26,8 @@ class VerifyMatrix {
                 String meta=new String(j.getInputStream(j.getEntry(desc)).readAllBytes(),UTF_8);
                 if(!meta.contains(fabric?"\"minecraft\":\"="+a[0]+"\"":"versionRange=\"["+a[0]+"]\""))throw new IOException("Metadata "+id);
                 Properties p=new Properties();p.load(j.getInputStream(j.getEntry("pp/target.properties")));
-                if(!"download-consent".equals(p.getProperty("revision"))||j.getEntry("pulse/review/Consent.class")==null||
+                if(!"transfer-settings".equals(p.getProperty("revision"))||j.getEntry("pulse/config/TransferSettings.class")==null||
+                   j.getEntry("pulse/review/Consent.class")==null||
                    j.getEntry("pulse/review/GameReview.class")==null||j.getEntry("pulse/review/ReviewDialog.class")!=null)
                     throw new IOException("Missing in-game consent UI "+id);
                 if(!p.getProperty("mc").equals(a[0])||!p.getProperty("loader").equals(a[1]))throw new IOException("Profile "+id);

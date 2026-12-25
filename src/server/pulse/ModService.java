@@ -13,6 +13,7 @@ import net.fabricmc.loader.api.metadata.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.level.ServerPlayer;
+import pulse.config.TransferSettings;
 import static pulse.PulseServer.LOG;
 import static pulse.ModWire.*;
 import static pulse.Distribution.*;
@@ -24,6 +25,7 @@ final class ModService {
     private Map<String,FileItem> offers = Map.of();
     private Listing catalog = new Listing(List.of(), NONE);
     private PrivateKey exchange;
+    private boolean enabled;
     private final Map<ServerGamePacketListenerImpl,Stream> active = new LinkedHashMap<>();
     private final Map<ServerGamePacketListenerImpl,Long> rate = new HashMap<>();
 
@@ -60,13 +62,34 @@ final class ModService {
     String refresh(MinecraftServer server) throws Exception {
         rebuild();
         server.getPlayerList().getPlayers().forEach(this::list);
-        return "清单已刷新，共 "+catalog.items().size()+" 项，进服时可下载 "+login.count()+" 项";
+        return enabled?"加密传输已启用，清单共 "+catalog.items().size()+" 项，进服时可下载 "+login.count()+" 项"
+                :"模组加密传输已关闭，已停止分发模组。";
     }
     private void list(ServerPlayer player) {
         if (ServerPlayNetworking.canSend(player,Listing.TYPE)) ServerPlayNetworking.send(player,catalog);
     }
 
+    private void stopStreams() {
+        for(var conn:List.copyOf(active.keySet())){
+            long token=active.get(conn).token;
+            close(conn);
+            fail(conn.player,token);
+        }
+    }
+
     private void rebuild() throws Exception {
+        if(!TransferSettings.enabled(dir,warning->LOG.warn("{}",warning))){
+            // Publish an empty snapshot before doing any scanning. Existing login sessions
+            // invalidate their snapshot, queued PLAY requests cannot start new streams.
+            enabled=false;
+            catalog=new Listing(List.of(),NONE);
+            offers=Map.of();
+            exchange=null;
+            login.publish(catalog,offers,null,catalog,offers,NONE);
+            stopStreams();
+            LOG.info("PulsePatch encryptedModTransfer=false | mod distribution paused");
+            return;
+        }
         Files.createDirectories(dir.resolve("signatures"));
         Path config = dir.resolve("required-mods.txt");
         if (Files.notExists(config)) Files.writeString(config,"""
@@ -149,13 +172,14 @@ final class ModService {
                 (item.size()>0 ? "signed" : offered.size()>0 ? "auto" : "list only"));
         }
         Files.write(dir.resolve("mod-report.txt"),report);
-        for (var conn : List.copyOf(active.keySet())) {long token=active.get(conn).token; close(conn); fail(conn.player,token);}
+        stopStreams();
         catalog=new Listing(List.copyOf(items),cert);
         offers=Map.copyOf(allowed);
         exchange=privateKey;
         login.publish(catalog,offers,exchange,new Listing(List.copyOf(autoItems),cert),Map.copyOf(autoFiles),
                 online==null ? NONE : online.getPublic().getEncoded());
-        LOG.info("PulsePatch mod list={} login={} offlineSigned={}",items.size(),login.count(),offers.size());
+        enabled=true;
+        LOG.info("PulsePatch mod list={} login={} offlineSigned={} encryptedModTransfer=true",items.size(),login.count(),offers.size());
     }
 
     private void start(ServerPlayer player,Pull req) {

@@ -6,6 +6,7 @@ import java.nio.file.*;
 import java.security.*;
 import java.util.concurrent.Semaphore;
 import javax.net.ssl.*;
+import pulse.config.TransferSettings;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static pp.Setup.*;
 
@@ -21,6 +22,13 @@ public final class Host {
     }
     static volatile Map<String,Offer> current=Collections.emptyMap();
     static synchronized void refresh()throws Exception{
+        if(!TransferSettings.enabled(CONFIG,Setup::log)){
+            // Keep the authenticated endpoint available for installed clients, including
+            // older builds. An empty catalog lets them continue login without any transfer.
+            current=Collections.emptyMap();
+            log("encryptedModTransfer=false | mod distribution paused");
+            return;
+        }
         Set<String> include=new HashSet<>(),exclude=new HashSet<>();
         for(String line:Files.readAllLines(CONFIG.resolve("required-mods.txt"),UTF_8)){
             String id=line.split("#",-1)[0].trim();
@@ -41,14 +49,17 @@ public final class Host {
         check(catalog.size()<=512,"Too many mods");
         Files.write(CONFIG.resolve("mod-report.txt"),report,UTF_8);
         current=Collections.unmodifiableMap(catalog);
-        log("Catalog ready: "+catalog.size());
+        log("Catalog ready: "+catalog.size()+" encryptedModTransfer=true");
     }
     public static synchronized void start(){
         if(listener!=null)return;
         log("Console hook "+WIRE);
         try{
             Files.createDirectories(CONFIG.resolve("inbox"));
-            if(!Files.isRegularFile(CONFIG.resolve("host.properties"))){log("TLS off. Run init to enable mod sync.");return;}
+            if(!Files.isRegularFile(CONFIG.resolve("host.properties"))){
+                TransferSettings.enabled(CONFIG,Setup::log);
+                log("TLS off. Run init to enable mod sync.");return;
+            }
             Properties cfg=read(CONFIG.resolve("host.properties"));
             check(WIRE.equals(cfg.getProperty("target")),"Wrong profile");
             refresh();
@@ -97,6 +108,7 @@ public final class Host {
                         try(InputStream data=Files.newInputStream(o.file.path,LinkOption.NOFOLLOW_LINKS)){
                             byte[] b=new byte[65536];
                             for(int left=o.size;left>0;){
+                                check(snapshot==current,"Catalog changed while sending");
                                 int n=data.read(b,0,Math.min(b.length,left));check(n>0,"Short file");
                                 out.write(b,0,n);left-=n;
                             }

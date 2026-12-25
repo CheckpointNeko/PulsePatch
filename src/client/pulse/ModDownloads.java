@@ -22,7 +22,7 @@ final class ModDownloads {
     private static final Logger LOG=LoggerFactory.getLogger("PulsePatch");
     private final PublicKey pin;
     private PublicKey server;
-    private record Difference(Item item,String installed,boolean fetchable,boolean older) {}
+    private record Difference(Item item,String installed,boolean fetchable) {}
     private final Map<String,Difference> diff=new TreeMap<>();
     private final Deque<Item> queue=new ArrayDeque<>();
     private final Path dir=FabricLoader.getInstance().getGameDir().resolve("pulsepatch-downloads");
@@ -72,13 +72,11 @@ final class ModDownloads {
         }
         for (var item:listing.items()) {
             var local=FabricLoader.getInstance().getModContainer(item.id()).map(m->m.getMetadata().getVersion()).orElse(null);
-            if (local!=null && item.version().equals(local.getFriendlyString())) continue;
-            boolean allowed=false,older=false;
+            if (local!=null && (item.version().equals(local.getFriendlyString()) || ClientVersions.newer(local,item.version()))) continue;
+            boolean allowed=false;
             if (local==null) missing++;
-            else try {older=local.compareTo(net.fabricmc.loader.api.Version.parse(item.version()))>0;}
-            catch (Exception ignored) {older=true;}
             if (server!=null && item.size()>0) try {allowed=item.approved(pin);} catch(Exception ignored) {}
-            diff.put(item.id(),new Difference(item,local==null?null:local.getFriendlyString(),allowed,older));
+            diff.put(item.id(),new Difference(item,local==null?null:local.getFriendlyString(),allowed));
         }
         LOG.info("PulsePatch compared={} missing={} different={} downloadable={}",total,missing,diff.size()-missing,
                 diff.values().stream().filter(Difference::fetchable).count());
@@ -112,7 +110,7 @@ final class ModDownloads {
         var review=new ArrayList<Consent.Mod>();
         long bytes=0;
         for (var e:diff.values()) {
-            if (!e.fetchable() || (id==null ? e.older() : !id.equals(e.item().id()))) continue;
+            if (!e.fetchable() || (id!=null && !id.equals(e.item().id()))) continue;
             var item=e.item();
             bytes+=item.size();
             chosen.add(item);

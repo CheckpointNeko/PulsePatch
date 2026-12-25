@@ -83,6 +83,7 @@ public final class Setup {
         X509Certificate cert=(X509Certificate)ks.getCertificate("pulse");
         c.setProperty("certificate",Base64.getEncoder().encodeToString(cert.getEncoded()));
         save(server,cfg);save(c,invite);
+        pulse.config.TransferSettings.enabled(CONFIG,Setup::log);
         Path required=CONFIG.resolve("required-mods.txt");
         if(Files.notExists(required))Files.write(required,Arrays.asList("# Allowed mod IDs. Exclude server-only files with -id. Review all entries before distributing.","*"),CREATE_NEW);
         log("Give only "+invite+" to trusted players as config/pulsepatch-port/client.properties");

@@ -66,6 +66,10 @@ public final class Sync {
                 check(!ambiguous.contains(c.id),"本机有多个 "+c.id+"，无法确认加载文件，请先检查 mods 目录");
                 Mods.FileMod old=local.get(c.id);
                 if(old!=null&&Mods.sameVersion(old.version,e.version))continue;
+                if(old!=null&&Mods.newer(old.version,e.version)){
+                    log("Skip newer "+c.id+" local="+old.version+" server="+e.version);
+                    continue;
+                }
                 check(old==null||(old.universal&&Mods.newer(e.version,old.version)),"无法自动升级 "+c.id+
                     "（本机 "+(old==null?"-":old.version)+"，服务器 "+e.version+"）。请检查版本、后缀或安装位置");
                 log(c.id+" "+(old==null?"missing":old.version)+" -> "+e.version);

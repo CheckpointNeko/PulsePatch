@@ -15,6 +15,17 @@
 | 退出后安装 | 两个新版文件安装成功，旧 daily_test.jar 自动删除，未留下旧版备份。再次启动加载 2.0.0 和 1.1.0，先核对匹配再进入世界 |
 | 离线测试 | Verify.java 的 39 项检查均通过，包含登录通道双向收发、篡改、重放和跨会话拒绝。另有 10 个安装测试覆盖新版篡改、原件变化、重复 ID、错误 ID 和成功清理 |
 
+## 传输开关与本地较新版本
+
+- 两套 Fabric 26.1.2 本机客户端和专用服务端各完成三次登录。用仅含元数据的 `api_probe` 模拟服务端 `0.155.3+26.1.2`、客户端 `0.155.5+26.1.2`，另有一个客户端缺少的测试模组。
+- 关闭传输服务后均正常进服，没有确认页或新暂存批次。重新开启后跳过客户端较新的样例，经过确认只下载缺少的一项。退出安装后新文件与服务端样例摘要一致，已安装的高版本样例摘要未变。再次启动后均直接进服。
+- 1.2.0 另有 19 项设置与版本检查，包括配置创建、关闭、恢复、重复设置、无效值、预发布版本、数字版本和无法判断的版本。使用 JDK 25 在源码根目录运行以下命令，Windows 以外的系统将类路径分隔符换成冒号。
+
+```text
+javac -proc:none -encoding UTF-8 -cp "dist/pulsepatch-client-26.1.2.jar;dist/pulsepatch-server-26.1.2.jar;build/deps/fabric-loader-0.20.1.jar" -d build/checks checks/pulse/TransferChecks.java
+java -cp "dist/pulsepatch-client-26.1.2.jar;dist/pulsepatch-server-26.1.2.jar;build/deps/fabric-loader-0.20.1.jar;build/checks" pulse.TransferChecks
+```
+
 ## 游戏内确认回归
 
 - 使用独立的 Fabric 26.1.2 客户端与本机测试服。首次拒绝后，没有新增暂存批次或安装文件。再次连接查看文件详情，经过风险提示页同意后才开始传输。退出安装后的 JAR 与服务器样例摘要一致，再次登录时不再询问。

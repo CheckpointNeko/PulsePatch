@@ -76,10 +76,27 @@ public final class Probe {
         bad=read(invite);bad.setProperty("certificate","bad");save(bad,config);
         run(client,false);expect(digest(old).equals(oldHash),"invalid certificate rejected");
         Files.copy(invite,config,StandardCopyOption.REPLACE_EXISTING);
+        Path transfer=CONFIG.resolve("transfer.properties");
+        expect(read(transfer).getProperty("encryptedModTransfer").equals("true"),"encrypted transfer enabled by default");
+        Files.write(transfer,Collections.singletonList("encryptedModTransfer=false"),UTF_8);
+        Host.refresh();
+        expect(Host.current.isEmpty()&&run(client,true).contains("Files staged 0")&&
+                Files.notExists(client.resolve("pulsepatch-port-updates")),"pause transfer without blocking login");
+        Files.write(transfer,Collections.singletonList("encryptedModTransfer=bad"),UTF_8);
+        Host.refresh();
+        expect(Host.current.isEmpty(),"invalid switch keeps distribution off");
+        Files.write(transfer,Collections.singletonList("encryptedModTransfer=true"),UTF_8);
+        jar(server,"api_probe","0.155.3+26.1.2");
+        Path localNewer=jar(mods,"api_probe","0.155.5+26.1.2");
+        String localHash=digest(localNewer);
+        Host.refresh();
+        expect(Host.current.size()==3,"resume after reload");
         String refusal=run(client,false);
         expect(refusal.contains("FIXTURE REJECT")&&Files.notExists(client.resolve("pulsepatch-port-updates"))&&digest(old).equals(oldHash)
                 &&digest(other).equals(otherHash),"decline before staging");
-        expect(run(client,true).contains("Files staged 2"),"TLS update and missing file");
+        String downloaded=run(client,true);
+        expect(downloaded.contains("Files staged 2")&&downloaded.contains("Skip newer api_probe"),
+                "TLS update and missing file while skipping newer client");
         Path fresh=mods.resolve("pulse-older-"+digest(src).substring(0,16)+".jar");
         Path fresh2=mods.resolve("pulse-absent-"+digest(missing).substring(0,16)+".jar");
         for(int i=0;i<100&&Files.notExists(fresh2);i++)Thread.sleep(100);
@@ -95,8 +112,10 @@ public final class Probe {
         for(int i=0;i<100&&Files.notExists(upgraded);i++)Thread.sleep(100);
         expect(Files.notExists(previous)&&digest(upgraded).equals(digest(date))&&run(client,true).contains("Files staged 0"),
                 "dated upgrade installed and matched");
-        jar(server,"older","1.0");Host.refresh();run(client,false);
-        expect(Files.exists(fresh)&&Mods.newer("1.10","1.9")&&!Mods.newer("1.8","2.0"),"downgrade refused");
+        jar(server,"older","1.0");Host.refresh();
+        String skipped=run(client,true);
+        expect(skipped.contains("Files staged 0")&&skipped.contains("Skip newer older")&&digest(localNewer).equals(localHash)
+                &&Files.exists(fresh)&&Mods.newer("1.10","1.9")&&!Mods.newer("1.8","2.0"),"no downgrade or prompt for newer versions");
         Host.listener.close();
         log("OK "+WIRE);
     }

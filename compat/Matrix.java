@@ -25,7 +25,7 @@ class Matrix {
         boolean intermediary=variant.equals("intermediary"), forge=variant.equals("forge"),neo=variant.equals("neo");
         Path classes=Files.createTempDirectory(BUILD,variant);
         var args=new ArrayList<>(List.of("-proc:none","-Xlint:-options","--release","8","-encoding","UTF-8","-cp",cp,"-d",classes.toString()));
-        for(Path root:List.of(DIR.resolve("src"),Path.of("src/consent")))try(var paths=Files.walk(root)){
+        for(Path root:List.of(DIR.resolve("src"),Path.of("src/consent"),Path.of("src/settings")))try(var paths=Files.walk(root)){
             paths.filter(p->p.toString().endsWith(".java")).sorted().forEach(p->args.add(p.toString()));
         }
         var names=classes.resolve("Names.java");
@@ -89,7 +89,7 @@ class Matrix {
                 {"required":true,"minVersion":"0.8","package":"pp.hooks","compatibilityLevel":"JAVA_8",
                  "mixins":["ServerHook"],"client":["JoinHook"],"injectors":{"defaultRequire":1}}
                 """);
-            entry(out,"pp/target.properties","loader="+loader+"\nmc="+mc+"\nref="+ref+"\njava="+java+"\nrevision=download-consent\n");
+            entry(out,"pp/target.properties","loader="+loader+"\nmc="+mc+"\nref="+ref+"\njava="+java+"\nrevision=transfer-settings\n");
             try(var paths=Files.walk(classes)){
                 for(Path p:paths.filter(p->p.toString().endsWith(".class")).sorted().toList())
                     entry(out,classes.relativize(p).toString().replace('\\','/'),Files.readAllBytes(p));
